@@ -5,6 +5,14 @@
 
 **DevSpeak** is a production-grade, full-stack linguistic training platform purpose-built for software engineers preparing to work, collaborate, and interview in international distributed teams (CEFR **A1** through **C2**).
 
+### Product Preview
+
+| Public Landing & Live CEFR Preview | Guided Learning Path (A1 From Zero) |
+| :---: | :---: |
+| ![Landing Hero](./docs/screenshots/01-landing-hero.png) | ![Unit 1 Briefing & Trap](./docs/screenshots/06-learn-unit1-briefing.png) |
+| **Interactive Block Drills (Zero AI Cost)** | **Auto-Generated Vault Micro-Lessons** |
+| ![Guided Builder](./docs/screenshots/07-learn-unit1-drills.png) | ![Learn Roadmap & Vault Fixes](./docs/screenshots/05-learn-roadmap.png) |
+
 It is engineered around two non-negotiable mandates:
 1. **Real Daily Acquisition Tool (SLA-Backed)**: Combines Paul Nation's *Four Strands* and Robert DeKeyser's *Skill Acquisition Theory*—starting beginners from zero in a 4-stage **Guided Learning Path (`/learn`)** plus **Dynamic Error-Vault Remediation Micro-Lessons**, before transferring directly into live roleplays, 3-tier async rewrites, 15s shadowing + 60s speaking drills, and category-interleaved **SM-2 Spaced Repetition**.
 2. **Auditable Production Portfolio Piece**: Zero-login **Live Pedagogical Preview** on `/`, Linear/Vercel minimal Focus-Mode App Shell (`Ctrl/Cmd + K` Command Palette), strict TypeScript (`strict: true`, zero `any`), `ENABLE + FORCE ROW LEVEL SECURITY` across all 11 PostgreSQL tables, global + per-minute AI cost protection, strict CSP headers, 1-click GDPR account deletion, private in-app feedback, and Vitest test coverage.
