@@ -25,6 +25,8 @@ export default function robots(): MetadataRoute.Robots {
           "/auth/",
           "/onboarding",
           "/dashboard",
+          "/learn",
+          "/listening",
           "/simulator",
           "/async-lab",
           "/speaking",

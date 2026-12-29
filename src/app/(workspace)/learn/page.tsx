@@ -53,13 +53,13 @@ export default async function LearnPage({
     redirect("/onboarding");
   }
 
-  const completions: CompletedUnitRecord[] = (completionsRes.data ?? []).map(
-    (row) => ({
+  const completions: CompletedUnitRecord[] = (completionsRes.data ?? [])
+    .filter((row) => !row.unit_slug.startsWith("listen:"))
+    .map((row) => ({
       unitSlug: row.unit_slug,
       drillScore: row.drill_score,
       attemptsCount: row.attempts_count,
-    })
-  );
+    }));
 
   const vaultMicroLessons = selectTopVaultItemsForRemediation(
     vaultRes.data ?? [],

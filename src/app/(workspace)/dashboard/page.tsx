@@ -104,7 +104,9 @@ export default async function DashboardPage() {
   ]);
 
   const completedUnitSlugs = new Set(
-    (lessonsRes.data ?? []).map((r) => r.unit_slug)
+    (lessonsRes.data ?? [])
+      .map((r) => r.unit_slug)
+      .filter((slug) => !slug.startsWith("listen:"))
   );
   const nextFoundationUnit =
     FOUNDATION_UNITS.find((u) => !completedUnitSlugs.has(u.slug)) ?? null;

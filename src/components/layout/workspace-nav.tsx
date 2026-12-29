@@ -8,6 +8,7 @@ import {
   BrainCircuit,
   Code2,
   Flame,
+  Headphones,
   Home,
   Layers,
   LayoutDashboard,
@@ -79,6 +80,12 @@ export function WorkspaceNav({
       label: "Learn",
       shortLabel: "Learn",
       icon: BookOpen,
+    },
+    {
+      href: "/listening",
+      label: "Listening",
+      shortLabel: "Listen",
+      icon: Headphones,
     },
     {
       href: "/simulator",
@@ -348,13 +355,18 @@ export function WorkspaceNav({
         </div>
       </header>
 
-      {/* MOBILE FIXED BOTTOM BAR (< md) */}
+      {/* MOBILE FIXED BOTTOM BAR (< md) — 6 ergonomic primary tabs (Async & Speaking 1 tap away via Search / Dashboard) */}
       <nav
         aria-label="Mobile Workspace Navigation"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-border/60 bg-background/95 px-1.5 py-1 backdrop-blur-md md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-7 gap-0.5">
-          {navItems.map((item) => {
+        <div className="mx-auto grid max-w-md grid-cols-6 gap-0.5">
+          {navItems
+            .filter(
+              (item) =>
+                item.href !== "/async-lab" && item.href !== "/speaking"
+            )
+            .map((item) => {
             const Icon = item.icon;
             const active = isRouteActive(item.href);
             return (

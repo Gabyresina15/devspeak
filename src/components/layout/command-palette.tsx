@@ -8,6 +8,7 @@ import {
   BrainCircuit,
   Code2,
   Compass,
+  Headphones,
   Home,
   Layers,
   LayoutDashboard,
@@ -38,11 +39,19 @@ const COMMAND_DESTINATIONS: readonly CommandDestination[] = [
   },
   {
     id: "learn",
-    label: "Guided Learning Path (From Zero)",
+    label: "Guided Learning Path (16 Units • A1→C1)",
     subtitle: "Step-by-step units: rule, audio dialogue, drills, then live practice",
     href: "/learn",
     keywords: "learn lesson course beginner a1 grammar foundations unit",
     icon: BookOpen,
+  },
+  {
+    id: "listening",
+    label: "Listening & Call Comprehension Lab",
+    subtitle: "Blind-listen real engineering calls with dictation & transcript reveal",
+    href: "/listening",
+    keywords: "listening ear audio call standup dictation comprehension",
+    icon: Headphones,
   },
   {
     id: "simulator",

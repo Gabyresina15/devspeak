@@ -131,6 +131,7 @@ export function LearnWorkspace({
     React.useState<boolean>(false);
 
   // Chunk saving & lesson completion state
+  const [bandFilter, setBandFilter] = React.useState<"ALL" | CefrLevel>("ALL");
   const [savedPhrases, setSavedPhrases] = React.useState<Set<string>>(
     new Set()
   );
@@ -1143,14 +1144,44 @@ export function LearnWorkspace({
         </section>
       )}
 
-      {/* Clean Ordered 8-Unit Curriculum List */}
+      {/* Clean Ordered 16-Unit Curriculum List with CEFR Band Filter */}
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold tracking-tight">
-          Core Engineering Curriculum (A1 → B2)
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold tracking-tight">
+            Core Engineering Curriculum (A1 → C1 • {FOUNDATION_UNITS.length}{" "}
+            Units)
+          </h2>
+
+          <div className="flex flex-wrap items-center gap-1">
+            {(["ALL", "A1", "A2", "B1", "B2", "C1"] as const).map((band) => {
+              const count =
+                band === "ALL"
+                  ? FOUNDATION_UNITS.length
+                  : FOUNDATION_UNITS.filter((u) => u.cefrBand === band).length;
+              const active = bandFilter === band;
+              return (
+                <button
+                  key={band}
+                  type="button"
+                  onClick={() => setBandFilter(band)}
+                  className={cn(
+                    "rounded-md border px-2 py-0.5 font-mono text-[11px] transition-colors",
+                    active
+                      ? "border-primary bg-primary/15 text-primary"
+                      : "border-border/60 text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {band === "ALL" ? `All (${count})` : `${band} (${count})`}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         <div className="divide-y divide-border/45 rounded-xl border border-border/60 bg-card/35">
-          {FOUNDATION_UNITS.map((unit) => {
+          {FOUNDATION_UNITS.filter(
+            (u) => bandFilter === "ALL" || u.cefrBand === bandFilter
+          ).map((unit) => {
             const record = completionsMap[unit.slug];
             const isRecommended = recommendedUnit?.slug === unit.slug;
 
