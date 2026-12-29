@@ -1,0 +1,287 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  CheckCircle2,
+  Compass,
+  Loader2,
+  Save,
+  Target,
+  Volume2,
+} from "lucide-react";
+import type { CefrLevel, DevRole } from "@/types/database";
+import { CEFR_LEVEL_META, DEV_ROLE_OPTIONS } from "@/lib/validations/domain";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+
+interface SettingsFormProps {
+  initialDisplayName: string;
+  initialDevRole: DevRole;
+  initialSpanishSupport: boolean;
+  initialTtsSpeed: number;
+  initialWeeklyXpGoal: number;
+  cefrLevel: CefrLevel;
+  email: string;
+}
+
+const TTS_SPEED_OPTIONS = [0.75, 0.85, 1.0, 1.1, 1.2] as const;
+const WEEKLY_XP_PRESETS = [
+  { value: 150, label: "150 XP (Light)" },
+  { value: 250, label: "250 XP (Standard)" },
+  { value: 400, label: "400 XP (Intensive)" },
+  { value: 600, label: "600 XP (Sprint)" },
+] as const;
+
+export function SettingsForm({
+  initialDisplayName,
+  initialDevRole,
+  initialSpanishSupport,
+  initialTtsSpeed,
+  initialWeeklyXpGoal,
+  cefrLevel,
+  email,
+}: SettingsFormProps) {
+  const router = useRouter();
+  const [displayName, setDisplayName] = React.useState(initialDisplayName);
+  const [devRole, setDevRole] = React.useState<DevRole>(initialDevRole);
+  const [spanishSupport, setSpanishSupport] = React.useState(
+    initialSpanishSupport
+  );
+  const [ttsSpeed, setTtsSpeed] = React.useState<number>(initialTtsSpeed);
+  const [weeklyXpGoal, setWeeklyXpGoal] =
+    React.useState<number>(initialWeeklyXpGoal);
+  const [saving, setSaving] = React.useState(false);
+  const [savedNotice, setSavedNotice] = React.useState(false);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setSavedNotice(false);
+    setErrorMsg(null);
+
+    try {
+      const response = await fetch("/api/profile/preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          displayName: displayName.trim() || "Developer",
+          devRole,
+          spanishSupportEnabled: spanishSupport,
+          ttsSpeed,
+          weeklyXpGoal,
+        }),
+      });
+
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setErrorMsg(payload.error ?? "Could not save settings.");
+        return;
+      }
+
+      setSavedNotice(true);
+      router.refresh();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Network error updating profile."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Profile &amp; Pedagogical Settings
+        </h1>
+        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+          Adjust your developer track, Spanish scaffolding behavior, TTS voice
+          pacing, or run a fresh CEFR progress assessment.
+        </p>
+      </div>
+
+      <Card className="border-border/80 bg-card/85">
+        <CardHeader className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <div className="flex items-center gap-2">
+              <CardTitle className="text-base">
+                Active CEFR Calibration
+              </CardTitle>
+              <Badge variant="indigo">{cefrLevel}</Badge>
+            </div>
+            <CardDescription className="mt-1 text-xs">
+              {CEFR_LEVEL_META[cefrLevel].title} —{" "}
+              {CEFR_LEVEL_META[cefrLevel].bandTitle}
+            </CardDescription>
+          </div>
+
+          <Button asChild variant="outline" size="sm">
+            <Link href="/onboarding">
+              <Compass className="h-3.5 w-3.5" />
+              Re-test / Update EF SET
+            </Link>
+          </Button>
+        </CardHeader>
+      </Card>
+
+      <form onSubmit={handleSubmit}>
+        <Card className="border-border/80 bg-card/85">
+          <CardHeader>
+            <CardTitle className="text-base">Training Preferences</CardTitle>
+            <CardDescription className="text-xs">
+              Signed in as <span className="font-mono">{email}</span>
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="space-y-6">
+            {errorMsg && (
+              <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200">
+                {errorMsg}
+              </div>
+            )}
+
+            {savedNotice && (
+              <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                <span>Preferences saved and synchronized across modules.</span>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="settingsDisplayName">Display Name</Label>
+              <Input
+                id="settingsDisplayName"
+                maxLength={60}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Primary Engineering Track</Label>
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                {DEV_ROLE_OPTIONS.map((opt) => {
+                  const selected = devRole === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setDevRole(opt.value)}
+                      className={`rounded-lg border p-3 text-left transition-all ${
+                        selected
+                          ? "border-primary bg-primary/10 ring-1 ring-primary/40"
+                          : "border-border/70 bg-background/50 hover:border-border"
+                      }`}
+                    >
+                      <span className="text-xs font-semibold">{opt.label}</span>
+                      <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+                        {opt.stackPreview}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between rounded-lg border border-border/70 bg-background/50 p-4">
+              <div className="space-y-0.5 pr-4">
+                <p className="text-sm font-medium">
+                  Spanish Scaffolding &amp; Support
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Automatic for A1–A2 (provides Spanish explanations, sentence
+                  starters, and bilingual keyword banks). Toggle off anytime for
+                  full English immersion.
+                </p>
+              </div>
+              <Switch
+                checked={spanishSupport}
+                onCheckedChange={setSpanishSupport}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Volume2 className="h-4 w-4 text-primary" />
+                <Label>TTS Voice Playback Speed</Label>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {TTS_SPEED_OPTIONS.map((speed) => {
+                  const active = Math.abs(ttsSpeed - speed) < 0.03;
+                  return (
+                    <button
+                      key={speed}
+                      type="button"
+                      onClick={() => setTtsSpeed(speed)}
+                      className={`rounded-md border px-3 py-1.5 font-mono text-xs transition-all ${
+                        active
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border bg-background/50 text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {speed.toFixed(2)}x
+                      {speed === 0.85 ? " (A1–A2)" : ""}
+                      {speed === 1.0 ? " (Standard)" : ""}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Target className="h-4 w-4 text-primary" />
+                <Label>Weekly XP Consistency Goal</Label>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {WEEKLY_XP_PRESETS.map((preset) => {
+                  const active = weeklyXpGoal === preset.value;
+                  return (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      onClick={() => setWeeklyXpGoal(preset.value)}
+                      className={`rounded-md border px-3 py-1.5 font-mono text-xs transition-all ${
+                        active
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border bg-background/50 text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </CardContent>
+
+          <CardFooter className="justify-end border-t border-border/60 pt-4">
+            <Button type="submit" disabled={saving}>
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
+              Save Preferences
+            </Button>
+          </CardFooter>
+        </Card>
+      </form>
+    </div>
+  );
+}

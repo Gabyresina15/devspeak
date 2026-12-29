@@ -1,0 +1,39 @@
+import type { MetadataRoute } from "next";
+
+function resolveBaseUrl(): string {
+  const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (raw) {
+    try {
+      return new URL(raw).origin;
+    } catch {
+      // Fall back safely if malformed
+    }
+  }
+  return "http://localhost:3000";
+}
+
+export default function robots(): MetadataRoute.Robots {
+  const baseUrl = resolveBaseUrl();
+
+  return {
+    rules: [
+      {
+        userAgent: "*",
+        allow: ["/", "/login", "/signup"],
+        disallow: [
+          "/api/",
+          "/auth/",
+          "/onboarding",
+          "/dashboard",
+          "/simulator",
+          "/async-lab",
+          "/speaking",
+          "/vault",
+          "/profile",
+          "/settings",
+        ],
+      },
+    ],
+    sitemap: `${baseUrl}/sitemap.xml`,
+  };
+}
