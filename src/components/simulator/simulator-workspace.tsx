@@ -60,6 +60,7 @@ interface SimulatorWorkspaceProps {
   devRole: DevRole;
   spanishSupport: boolean;
   ttsSpeed: number;
+  recommendedScenarioId?: string | null;
 }
 
 export function SimulatorWorkspace({
@@ -67,6 +68,7 @@ export function SimulatorWorkspace({
   cefrLevel,
   spanishSupport,
   ttsSpeed,
+  recommendedScenarioId,
 }: SimulatorWorkspaceProps) {
   const router = useRouter();
 
@@ -484,14 +486,24 @@ export function SimulatorWorkspace({
         <div className="grid gap-3 md:grid-cols-2">
           {scenarios.map((scenario) => {
             const loadingThis = startingId === scenario.id;
+            const isRecommended = recommendedScenarioId === scenario.id;
             return (
               <button
                 key={scenario.id}
                 type="button"
                 disabled={startingId !== null}
                 onClick={() => void handleStartScenario(scenario)}
-                className="group flex flex-col justify-between rounded-xl border border-border/60 bg-card/45 p-4 text-left transition-all hover:border-primary/45 hover:bg-card/80 disabled:opacity-60"
+                className={`group flex flex-col justify-between rounded-xl border p-4 text-left transition-all hover:border-primary/45 hover:bg-card/80 disabled:opacity-60 ${
+                  isRecommended
+                    ? "border-primary/60 bg-primary/[0.07] ring-1 ring-primary/30"
+                    : "border-border/60 bg-card/45"
+                }`}
               >
+                {isRecommended && (
+                  <span className="mb-2 w-fit rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-primary">
+                    Recommended after your unit
+                  </span>
+                )}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                     <span className="font-mono text-primary">

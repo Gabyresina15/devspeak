@@ -2,7 +2,8 @@ export type SecretPatternCategory =
   | "pem_private_key"
   | "api_token_prefix"
   | "bearer_header"
-  | "dotenv_secret";
+  | "dotenv_secret"
+  | "connection_string";
 
 export interface SecretScanResult {
   sanitizedText: string;
@@ -26,8 +27,13 @@ const SECRET_REDACTION_RULES: readonly SecretRule[] = [
   {
     category: "api_token_prefix",
     pattern:
-      /\b(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,})\b/g,
+      /\b(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|sb_secret_[A-Za-z0-9_-]{16,}|sbp_[a-f0-9]{20,}|LLM_\d{6,}_[A-Za-z0-9_-]{16,}|vcp_[A-Za-z0-9]{20,}|https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9\/]+|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,})\b/g,
     replacement: "[REDACTED_API_TOKEN]",
+  },
+  {
+    category: "connection_string",
+    pattern: /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s:@\/]+:[^\s@\/]+@[^\s]+/gi,
+    replacement: "[REDACTED_CONNECTION_STRING]",
   },
   {
     category: "bearer_header",

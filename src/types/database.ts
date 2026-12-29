@@ -76,6 +76,7 @@ export type Database = {
           streak_freeze_available: boolean;
           streak_freeze_used_on: string | null;
           streak_freeze_week_start: string;
+          last_engagement_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -414,6 +415,59 @@ export type Database = {
         };
         Relationships: [];
       };
+      lesson_completions: {
+        Row: {
+          user_id: string;
+          unit_slug: string;
+          cefr_band: CefrLevel;
+          drill_score: number;
+          attempts_count: number;
+          completed_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          unit_slug: string;
+          cefr_band: CefrLevel;
+          drill_score: number;
+          attempts_count?: number;
+          completed_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          drill_score?: number;
+          attempts_count?: number;
+          completed_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      product_feedback: {
+        Row: {
+          id: string;
+          user_id: string;
+          rating: number;
+          category: "pedagogy" | "ux_ui" | "bug" | "feature_idea" | "general";
+          route_path: string;
+          message: string;
+          cefr_level: CefrLevel | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          rating: number;
+          category: "pedagogy" | "ux_ui" | "bug" | "feature_idea" | "general";
+          route_path?: string;
+          message: string;
+          cefr_level?: CefrLevel | null;
+          created_at?: string;
+        };
+        Update: {
+          message?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -435,6 +489,21 @@ export type Database = {
           out_freeze_consumed_today: boolean;
           out_newly_unlocked_badges: string[];
         }[];
+      };
+      delete_own_account: {
+        Args: {
+          p_confirmation: string;
+        };
+        Returns: boolean;
+      };
+      submit_product_feedback: {
+        Args: {
+          p_rating: number;
+          p_category: string;
+          p_route_path: string;
+          p_message: string;
+        };
+        Returns: string;
       };
       consume_daily_quota: {
         Args: {

@@ -21,6 +21,7 @@ import {
   DEV_ROLE_OPTIONS,
 } from "@/lib/validations/domain";
 import { getConfiguredDailyQuota } from "@/lib/ai/quota";
+import { FOUNDATION_UNITS } from "@/lib/learn/curriculum";
 import {
   SessionHistoryList,
   type SessionHistoryEntry,
@@ -46,6 +47,10 @@ const MODULE_LABELS: Record<ModuleType, string> = {
   speaking_drill: "Speaking 60s Drill",
 };
 
+function profile_levelIsBeginner(level: string | null | undefined): boolean {
+  return level === "A1" || level === "A2";
+}
+
 export default async function DashboardPage() {
   const supabase = await createSupabaseServerClient();
   const {
@@ -66,6 +71,7 @@ export default async function DashboardPage() {
     sessionsRes,
     srsTodayRes,
     quotaRes,
+    lessonsRes,
   ] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).single(),
     supabase
@@ -91,7 +97,21 @@ export default async function DashboardPage() {
       .eq("user_id", user.id)
       .eq("usage_date", todayIso)
       .maybeSingle(),
+    supabase
+      .from("lesson_completions")
+      .select("unit_slug")
+      .eq("user_id", user.id),
   ]);
+
+  const completedUnitSlugs = new Set(
+    (lessonsRes.data ?? []).map((r) => r.unit_slug)
+  );
+  const nextFoundationUnit =
+    FOUNDATION_UNITS.find((u) => !completedUnitSlugs.has(u.slug)) ?? null;
+  const needsFoundations =
+    nextFoundationUnit !== null &&
+    (profile_levelIsBeginner(profileRes.data?.cefr_level) ||
+      completedUnitSlugs.size === 0);
 
   const profile = profileRes.data;
   if (!profile || !profile.cefr_level) {
@@ -169,7 +189,17 @@ export default async function DashboardPage() {
   let heroSecondaryHref: string | null = "/async-lab";
   let heroSecondaryLabel: string | null = "or Async Writing Lab";
 
-  if (cefrReadiness.shouldRecommendRecalibration) {
+  if (needsFoundations && nextFoundationUnit && dueSrsCount === 0) {
+    heroEyebrow = `Guided Path • Unit ${nextFoundationUnit.unitNumber} (${nextFoundationUnit.cefrBand})`;
+    heroTitle = nextFoundationUnit.title;
+    heroDescription = profile.spanish_support_enabled
+      ? nextFoundationUnit.goalEs
+      : nextFoundationUnit.goalEn;
+    heroPrimaryHref = `/learn?unit=${nextFoundationUnit.slug}`;
+    heroPrimaryLabel = "Start 5-Minute Unit";
+    heroSecondaryHref = "/simulator";
+    heroSecondaryLabel = "or jump to Simulator";
+  } else if (cefrReadiness.shouldRecommendRecalibration) {
     heroEyebrow = "CEFR Promotion Threshold Reached";
     heroTitle = `Validate Promotion to CEFR ${cefrReadiness.nextTargetLevel}`;
     heroDescription = cefrReadiness.recommendationMessage;

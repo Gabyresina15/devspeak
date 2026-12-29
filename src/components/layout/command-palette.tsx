@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
+  BookOpen,
   BrainCircuit,
   Code2,
   Compass,
@@ -34,6 +35,14 @@ const COMMAND_DESTINATIONS: readonly CommandDestination[] = [
     href: "/dashboard",
     keywords: "overview mission streak readiness home",
     icon: LayoutDashboard,
+  },
+  {
+    id: "learn",
+    label: "Guided Learning Path (From Zero)",
+    subtitle: "Step-by-step units: rule, audio dialogue, drills, then live practice",
+    href: "/learn",
+    keywords: "learn lesson course beginner a1 grammar foundations unit",
+    icon: BookOpen,
   },
   {
     id: "simulator",

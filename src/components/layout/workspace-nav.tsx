@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BookOpen,
   BrainCircuit,
   Code2,
   Flame,
@@ -21,6 +22,7 @@ import {
 import type { CefrLevel } from "@/types/database";
 import { Progress } from "@/components/ui/progress";
 import { CommandPalette } from "@/components/layout/command-palette";
+import { FeedbackButton } from "@/components/feedback/feedback-dialog";
 import { cn } from "@/lib/utils";
 
 interface WorkspaceNavProps {
@@ -71,6 +73,12 @@ export function WorkspaceNav({
       label: "Dashboard",
       shortLabel: "Home",
       icon: LayoutDashboard,
+    },
+    {
+      href: "/learn",
+      label: "Learn",
+      shortLabel: "Learn",
+      icon: BookOpen,
     },
     {
       href: "/simulator",
@@ -199,6 +207,10 @@ export function WorkspaceNav({
             );
           })}
         </nav>
+
+        <div className="px-3 pb-1">
+          <FeedbackButton />
+        </div>
 
         {/* Compact Sidebar Footer: Streak + CEFR + Weekly XP + Profile/Settings/SignOut */}
         <div className="mt-auto space-y-3 border-t border-border/40 p-3.5 text-xs">
@@ -341,7 +353,7 @@ export function WorkspaceNav({
         aria-label="Mobile Workspace Navigation"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-border/60 bg-background/95 px-1.5 py-1 backdrop-blur-md md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-6 gap-0.5">
+        <div className="mx-auto grid max-w-md grid-cols-7 gap-0.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = isRouteActive(item.href);

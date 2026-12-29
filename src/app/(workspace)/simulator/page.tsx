@@ -8,7 +8,11 @@ export const metadata: Metadata = {
   title: "Remote Work Simulator",
 };
 
-export default async function SimulatorPage() {
+export default async function SimulatorPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ scenario?: string }>;
+}) {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
@@ -18,11 +22,14 @@ export default async function SimulatorPage() {
     redirect("/login");
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("cefr_level, dev_role, spanish_support_enabled, tts_speed")
-    .eq("id", user.id)
-    .maybeSingle();
+  const [{ data: profile }, resolvedSearch] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("cefr_level, dev_role, spanish_support_enabled, tts_speed")
+      .eq("id", user.id)
+      .maybeSingle(),
+    searchParams,
+  ]);
 
   if (!profile?.cefr_level) {
     redirect("/onboarding");
@@ -37,6 +44,7 @@ export default async function SimulatorPage() {
       devRole={profile.dev_role}
       spanishSupport={profile.spanish_support_enabled}
       ttsSpeed={Number(profile.tts_speed)}
+      recommendedScenarioId={resolvedSearch.scenario ?? null}
     />
   );
 }

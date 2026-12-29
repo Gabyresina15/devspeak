@@ -9,7 +9,8 @@ export type EngagementActionType =
   | "async_evaluate"
   | "speaking_shadowing"
   | "speaking_evaluate"
-  | "chunk_saved";
+  | "chunk_saved"
+  | "foundation_lesson";
 
 export interface StreakEvaluationInput {
   currentStreak: number;
@@ -192,6 +193,16 @@ export function calculateXpAward(
       return { xpEarned: 30, bonusLabel: "Oral Delivery Evaluated" };
     case "chunk_saved":
       return { xpEarned: 5, bonusLabel: "Work Chunk Saved" };
+    case "foundation_lesson": {
+      const bonus = options?.highAccuracy ? 5 : 0;
+      return {
+        xpEarned: 25 + bonus,
+        bonusLabel:
+          bonus > 0
+            ? "Perfect Foundation Drills (+5 XP)"
+            : "Foundation Unit Completed",
+      };
+    }
   }
 }
 

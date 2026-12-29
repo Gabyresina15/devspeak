@@ -27,6 +27,100 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 
+function DeleteAccountSection() {
+  const router = useRouter();
+  const [open, setOpen] = React.useState(false);
+  const [confirmText, setConfirmText] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [err, setErr] = React.useState<string | null>(null);
+
+  async function handleDelete() {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch("/api/account/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmation: confirmText }),
+      });
+      const payload = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setErr(payload.error ?? "Could not delete the account.");
+        return;
+      }
+      router.push("/");
+      router.refresh();
+    } catch {
+      setErr("Network error. Nothing was deleted.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3 rounded-xl border border-red-500/25 bg-red-500/[0.04] p-4">
+      <div>
+        <p className="text-sm font-medium text-red-200">Delete account &amp; data</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Permanently removes your profile, sessions, Error Vault, chunks and
+          feedback. This cannot be undone.
+        </p>
+      </div>
+      {!open ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setOpen(true)}
+        >
+          Delete my account
+        </Button>
+      ) : (
+        <div className="space-y-2">
+          <Label htmlFor="deleteConfirm" className="text-xs">
+            Type <span className="font-mono">DELETE MY ACCOUNT</span> to confirm
+          </Label>
+          <Input
+            id="deleteConfirm"
+            value={confirmText}
+            onChange={(e) => setConfirmText(e.target.value)}
+            autoComplete="off"
+          />
+          {err && (
+            <p role="alert" className="text-xs text-red-300">
+              {err}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={busy || confirmText !== "DELETE MY ACCOUNT"}
+              onClick={() => void handleDelete()}
+            >
+              {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Permanently delete
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setOpen(false);
+                setConfirmText("");
+                setErr(null);
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface SettingsFormProps {
   initialDisplayName: string;
   initialDevRole: DevRole;
@@ -282,6 +376,8 @@ export function SettingsForm({
           </CardFooter>
         </Card>
       </form>
+
+      <DeleteAccountSection />
     </div>
   );
 }
