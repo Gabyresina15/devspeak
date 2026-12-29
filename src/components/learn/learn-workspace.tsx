@@ -10,13 +10,15 @@ import {
   BookmarkCheck,
   BookmarkPlus,
   BookOpen,
+  BrainCircuit,
   CheckCircle2,
   Clock,
   Loader2,
   RotateCcw,
   Sparkles,
+  Wrench,
 } from "lucide-react";
-import type { CefrLevel } from "@/types/database";
+import type { CefrLevel, DevRole } from "@/types/database";
 import {
   evaluateFoundationDrill,
   FOUNDATION_UNITS,
@@ -24,6 +26,11 @@ import {
   type FoundationDrill,
   type FoundationUnit,
 } from "@/lib/learn/curriculum";
+import {
+  getRoleTrackLabel,
+  ROLE_CONTEXT_LEXICON,
+  type DynamicVaultMicroLesson,
+} from "@/lib/learn/remediation";
 import type { EngagementRewardSummary } from "@/lib/engagement/service";
 import { TtsPlayButton } from "@/components/speech/tts-play-button";
 import { CopyPhraseButton } from "@/components/ui/copy-phrase-button";
@@ -41,13 +48,16 @@ export interface CompletedUnitRecord {
 
 interface LearnWorkspaceProps {
   cefrLevel: CefrLevel;
+  devRole: DevRole;
   spanishSupport: boolean;
   ttsSpeed: number;
   initialCompletions: CompletedUnitRecord[];
+  vaultMicroLessons: DynamicVaultMicroLesson[];
   initialUnitSlug?: string | null;
 }
 
 type LessonStage = "briefing" | "dialogue" | "drills" | "bridge";
+type VaultStage = "diagnosis" | "drills" | "done";
 
 const STAGE_ORDER: readonly { id: LessonStage; label: string }[] = [
   { id: "briefing", label: "1. Briefing & Rule" },
@@ -58,9 +68,11 @@ const STAGE_ORDER: readonly { id: LessonStage; label: string }[] = [
 
 export function LearnWorkspace({
   cefrLevel,
+  devRole,
   spanishSupport,
   ttsSpeed,
   initialCompletions,
+  vaultMicroLessons,
   initialUnitSlug,
 }: LearnWorkspaceProps) {
   const router = useRouter();
@@ -90,7 +102,17 @@ export function LearnWorkspace({
   );
   const [stage, setStage] = React.useState<LessonStage>("briefing");
 
-  // Drill progression state inside Stage 3
+  // Dynamic Vault Remediation Micro-Lesson state
+  const [activeVaultLessonId, setActiveVaultLessonId] = React.useState<
+    string | null
+  >(null);
+  const [vaultStage, setVaultStage] = React.useState<VaultStage>("diagnosis");
+  const [drilledVaultIds, setDrilledVaultIds] = React.useState<Set<string>>(
+    new Set()
+  );
+  const [syncingVaultSrs, setSyncingVaultSrs] = React.useState<boolean>(false);
+
+  // Shared interactive drill progression state (used by both Foundation Units and Vault Micro-Lessons)
   const [drillIdx, setDrillIdx] = React.useState<number>(0);
   const [selectedTokenIndices, setSelectedTokenIndices] = React.useState<
     number[]
@@ -133,13 +155,14 @@ export function LearnWorkspace({
     [activeUnitSlug]
   );
 
-  function openUnit(unit: FoundationUnit) {
-    setActiveUnitSlug(unit.slug);
-    setStage("briefing");
-    setDrillIdx(0);
-    resetSingleDrillInputs();
-    setFirstTryCorrectCount(0);
-  }
+  const activeVaultLesson: DynamicVaultMicroLesson | null = React.useMemo(
+    () =>
+      vaultMicroLessons.find((v) => v.vaultItemId === activeVaultLessonId) ??
+      null,
+    [vaultMicroLessons, activeVaultLessonId]
+  );
+
+  const roleLexicon = ROLE_CONTEXT_LEXICON[devRole];
 
   function resetSingleDrillInputs() {
     setSelectedTokenIndices([]);
@@ -147,6 +170,24 @@ export function LearnWorkspace({
     setFilledText("");
     setDrillChecked(null);
     setAttemptedCurrentDrill(false);
+  }
+
+  function openUnit(unit: FoundationUnit) {
+    setActiveVaultLessonId(null);
+    setActiveUnitSlug(unit.slug);
+    setStage("briefing");
+    setDrillIdx(0);
+    resetSingleDrillInputs();
+    setFirstTryCorrectCount(0);
+  }
+
+  function openVaultMicroLesson(lesson: DynamicVaultMicroLesson) {
+    setActiveUnitSlug(null);
+    setActiveVaultLessonId(lesson.vaultItemId);
+    setVaultStage("diagnosis");
+    setDrillIdx(0);
+    resetSingleDrillInputs();
+    setFirstTryCorrectCount(0);
   }
 
   async function handleSaveFormulaChunk(
@@ -195,7 +236,7 @@ export function LearnWorkspace({
     setDrillChecked(evaluation);
   }
 
-  async function handleAdvanceAfterDrill(unit: FoundationUnit) {
+  async function handleAdvanceAfterUnitDrill(unit: FoundationUnit) {
     if (drillIdx < unit.drills.length - 1) {
       setDrillIdx((prev) => prev + 1);
       resetSingleDrillInputs();
@@ -242,15 +283,50 @@ export function LearnWorkspace({
     }
   }
 
-  // ==========================================================================
-  // VIEW A: ACTIVE GUIDED UNIT (Centered 4-Stage Focus Canvas)
-  // ==========================================================================
-  if (activeUnit) {
-    const activeDrill = activeUnit.drills[drillIdx] ?? activeUnit.drills[0];
-    const fullDialogueAudioText = activeUnit.inputDialogue.lines
-      .map((l) => l.textEn)
-      .join(" ");
+  async function handleAdvanceAfterVaultDrill(lesson: DynamicVaultMicroLesson) {
+    if (drillIdx < lesson.drills.length - 1) {
+      setDrillIdx((prev) => prev + 1);
+      resetSingleDrillInputs();
+      return;
+    }
 
+    setVaultStage("done");
+    setSyncingVaultSrs(true);
+    try {
+      const response = await fetch("/api/srs/review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          itemId: lesson.vaultItemId,
+          exerciseType: "rephrase_professional",
+          promptShown: `Targeted micro-lesson remediation for "${lesson.originalPhrase}"`,
+          userAnswer: lesson.correctedPhrase,
+          usedHint: firstTryCorrectCount < lesson.drills.length,
+        }),
+      });
+      if (response.ok) {
+        const payload = (await response.json()) as {
+          reward?: EngagementRewardSummary;
+        };
+        setDrilledVaultIds((prev) => new Set(prev).add(lesson.vaultItemId));
+        if (payload.reward) {
+          setLatestReward(payload.reward);
+        }
+        router.refresh();
+      }
+    } finally {
+      setSyncingVaultSrs(false);
+    }
+  }
+
+  function renderInteractiveDrillCard(
+    activeDrill: FoundationDrill,
+    totalDrills: number,
+    onBack: () => void,
+    backLabel: string,
+    onAdvance: () => void,
+    finalLabel: string
+  ) {
     const canCheckDrill =
       activeDrill.type === "token_assembly"
         ? selectedTokenIndices.length > 0
@@ -259,8 +335,371 @@ export function LearnWorkspace({
           : filledText.trim().length > 0;
 
     return (
+      <div className="space-y-6">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-mono uppercase tracking-wider text-primary">
+            Guided Exercise {drillIdx + 1} of {totalDrills}
+          </span>
+          <span className="font-mono text-muted-foreground">
+            Zero AI quota used • Instant feedback
+          </span>
+        </div>
+
+        <Progress
+          value={Math.round(
+            ((drillIdx + (drillChecked?.passed ? 1 : 0)) / totalDrills) * 100
+          )}
+          className="h-1.5"
+        />
+
+        <div className="space-y-5 rounded-xl border border-border/70 bg-card/45 p-5">
+          {activeDrill.type === "token_assembly" && (
+            <div className="space-y-4">
+              <p className="text-sm font-medium leading-relaxed text-foreground">
+                {useSpanish
+                  ? activeDrill.instructionEs
+                  : activeDrill.instructionEn}
+              </p>
+
+              <div className="min-h-14 rounded-lg border border-dashed border-border bg-background/60 p-3">
+                {selectedTokenIndices.length === 0 ? (
+                  <span className="text-xs text-muted-foreground">
+                    Tap word blocks below in order...
+                  </span>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedTokenIndices.map((tokenIdx, pos) => (
+                      <button
+                        key={`${tokenIdx}-${pos}`}
+                        type="button"
+                        disabled={Boolean(drillChecked?.passed)}
+                        onClick={() => {
+                          setDrillChecked(null);
+                          setSelectedTokenIndices((prev) =>
+                            prev.filter((_, i) => i !== pos)
+                          );
+                        }}
+                        className="rounded-md border border-primary/40 bg-primary/15 px-2.5 py-1 font-mono text-xs font-medium text-foreground transition-colors hover:border-red-400/50"
+                      >
+                        {activeDrill.availableTokens[tokenIdx]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {activeDrill.availableTokens.map((token, idx) => {
+                  const alreadyPicked = selectedTokenIndices.includes(idx);
+                  return (
+                    <button
+                      key={`${token}-${idx}`}
+                      type="button"
+                      disabled={alreadyPicked || Boolean(drillChecked?.passed)}
+                      onClick={() => {
+                        setDrillChecked(null);
+                        setSelectedTokenIndices((prev) => [...prev, idx]);
+                      }}
+                      className={cn(
+                        "rounded-md border px-3 py-1.5 font-mono text-xs transition-all",
+                        alreadyPicked
+                          ? "border-border/30 bg-white/[0.02] text-muted-foreground/30"
+                          : "border-border/80 bg-background hover:border-primary/50 hover:text-foreground"
+                      )}
+                    >
+                      {token}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedTokenIndices.length > 0 && !drillChecked?.passed && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedTokenIndices([]);
+                    setDrillChecked(null);
+                  }}
+                  className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Clear blocks
+                </button>
+              )}
+            </div>
+          )}
+
+          {activeDrill.type === "trap_choice" && (
+            <div className="space-y-3.5">
+              <p className="text-sm font-medium leading-relaxed text-foreground">
+                {useSpanish ? activeDrill.promptEs : activeDrill.promptEn}
+              </p>
+              <div className="space-y-2">
+                {activeDrill.options.map((opt, idx) => {
+                  const chosen = selectedChoice === idx;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={Boolean(drillChecked?.passed)}
+                      onClick={() => {
+                        setSelectedChoice(idx);
+                        setDrillChecked(null);
+                      }}
+                      className={cn(
+                        "flex w-full items-center gap-3 rounded-lg border p-3 text-left text-xs transition-all sm:text-sm",
+                        chosen
+                          ? "border-primary bg-primary/10 text-foreground"
+                          : "border-border/70 bg-background/50 text-muted-foreground hover:border-border hover:text-foreground"
+                      )}
+                    >
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-border font-mono text-[11px]">
+                        {String.fromCharCode(65 + idx)}
+                      </span>
+                      <span>{opt}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {activeDrill.type === "guided_fill" && (
+            <div className="space-y-4">
+              <p className="text-sm font-medium leading-relaxed text-foreground">
+                {useSpanish
+                  ? activeDrill.instructionEs
+                  : activeDrill.instructionEn}
+              </p>
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/60 bg-background/60 p-3.5 text-sm">
+                {activeDrill.sentenceBefore && (
+                  <span>{activeDrill.sentenceBefore}</span>
+                )}
+                <Input
+                  value={filledText}
+                  disabled={Boolean(drillChecked?.passed)}
+                  placeholder={
+                    attemptedCurrentDrill ? activeDrill.hintPlaceholder : "..."
+                  }
+                  onChange={(e) => {
+                    setFilledText(e.target.value);
+                    setDrillChecked(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && filledText.trim()) {
+                      e.preventDefault();
+                      handleCheckCurrentDrill(activeDrill);
+                    }
+                  }}
+                  className="h-8 w-52 font-mono text-xs"
+                />
+                {activeDrill.sentenceAfter && (
+                  <span>{activeDrill.sentenceAfter}</span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {drillChecked && (
+            <div
+              className={cn(
+                "space-y-1.5 rounded-lg border p-3.5 text-xs",
+                drillChecked.passed
+                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-100"
+                  : "border-amber-500/35 bg-amber-500/10 text-amber-100"
+              )}
+            >
+              <p className="font-semibold">
+                {drillChecked.passed
+                  ? "Correct — pattern locked in!"
+                  : `Not quite yet. Target pattern: "${drillChecked.expectedDisplay}"`}
+              </p>
+              <p className="leading-relaxed opacity-90">
+                {useSpanish
+                  ? activeDrill.explanationEs
+                  : activeDrill.explanationEn}
+              </p>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between border-t border-border/40 pt-3">
+            <Button type="button" variant="ghost" size="sm" onClick={onBack}>
+              <ArrowLeft className="h-3.5 w-3.5" />
+              {backLabel}
+            </Button>
+
+            {drillChecked?.passed ? (
+              <Button type="button" size="sm" onClick={onAdvance}>
+                {drillIdx < totalDrills - 1 ? "Next Exercise" : finalLabel}
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                disabled={!canCheckDrill}
+                onClick={() => handleCheckCurrentDrill(activeDrill)}
+              >
+                Check Answer
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ==========================================================================
+  // VIEW A: DYNAMIC ERROR-VAULT REMEDIATION MICRO-LESSON
+  // ==========================================================================
+  if (activeVaultLesson) {
+    const currentDrill =
+      activeVaultLesson.drills[drillIdx] ?? activeVaultLesson.drills[0];
+
+    return (
       <div className="mx-auto max-w-3xl space-y-7">
-        {/* Top Unit Header */}
+        <header className="space-y-3 border-b border-border/45 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveVaultLessonId(null)}
+              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to Learning Path
+            </button>
+
+            <span className="rounded border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-200">
+              Vault Remediation • Seen {activeVaultLesson.recurrenceCount}x
+            </span>
+          </div>
+
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight">
+              Fix Pattern:{" "}
+              <code className="font-mono text-primary">
+                {activeVaultLesson.patternKey}
+              </code>
+            </h1>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {activeVaultLesson.categoryLabel} • Context:{" "}
+              {activeVaultLesson.technicalContext}
+            </p>
+          </div>
+        </header>
+
+        <RewardToast reward={latestReward} />
+
+        {vaultStage === "diagnosis" && (
+          <div className="space-y-6">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-red-500/25 bg-red-500/[0.06] p-4">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-red-300">
+                  Your Recurring Mistake
+                </span>
+                <p className="mt-1.5 text-sm font-medium text-red-100 line-through">
+                  &ldquo;{activeVaultLesson.originalPhrase}&rdquo;
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.06] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-emerald-300">
+                    Natural Engineering Upgrade
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <TtsPlayButton
+                      text={activeVaultLesson.correctedPhrase}
+                      speed={ttsSpeed}
+                      label="Hear"
+                    />
+                    <CopyPhraseButton
+                      text={activeVaultLesson.correctedPhrase}
+                    />
+                  </div>
+                </div>
+                <p className="mt-1.5 text-sm font-medium text-emerald-100">
+                  &ldquo;{activeVaultLesson.correctedPhrase}&rdquo;
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border/60 bg-card/45 p-4 text-sm leading-relaxed text-foreground">
+              <span className="mb-1 block font-mono text-[11px] uppercase tracking-wider text-primary">
+                Why This Matters
+              </span>
+              {activeVaultLesson.explanation}
+            </div>
+
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                onClick={() => {
+                  setVaultStage("drills");
+                  setDrillIdx(0);
+                  resetSingleDrillInputs();
+                }}
+              >
+                Start 3 Targeted Drills
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {vaultStage === "drills" &&
+          renderInteractiveDrillCard(
+            currentDrill,
+            activeVaultLesson.drills.length,
+            () => setVaultStage("diagnosis"),
+            "Review Fix",
+            () => void handleAdvanceAfterVaultDrill(activeVaultLesson),
+            "Sync to SM-2 Vault"
+          )}
+
+        {vaultStage === "done" && (
+          <div className="space-y-5 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-6">
+            <div className="flex items-center gap-2 text-emerald-300">
+              <CheckCircle2 className="h-5 w-5" />
+              <span className="font-mono text-xs font-semibold uppercase tracking-wider">
+                Pattern Drilled &amp; SM-2 Interval Updated
+              </span>
+              {syncingVaultSrs && (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+              )}
+            </div>
+            <p className="text-sm text-foreground">
+              &ldquo;{activeVaultLesson.correctedPhrase}&rdquo; has been logged
+              as an active recall review in your Error Vault.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Button
+                type="button"
+                onClick={() => setActiveVaultLessonId(null)}
+              >
+                Back to Learning Path
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/vault">Open Error Vault</Link>
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ==========================================================================
+  // VIEW B: ACTIVE GUIDED UNIT (Centered 4-Stage Focus Canvas)
+  // ==========================================================================
+  if (activeUnit) {
+    const activeDrill = activeUnit.drills[drillIdx] ?? activeUnit.drills[0];
+    const fullDialogueAudioText = activeUnit.inputDialogue.lines
+      .map((l) => l.textEn)
+      .join(" ");
+
+    return (
+      <div className="mx-auto max-w-3xl space-y-7">
         <header className="space-y-4 border-b border-border/45 pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
@@ -286,7 +725,6 @@ export function LearnWorkspace({
             </p>
           </div>
 
-          {/* 4-Stage Stepper */}
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             {STAGE_ORDER.map((s) => {
               const currentIdx = STAGE_ORDER.findIndex((x) => x.id === stage);
@@ -320,7 +758,6 @@ export function LearnWorkspace({
 
         <RewardToast reward={latestReward} />
 
-        {/* STAGE 1: EXPLICIT BRIEFING & HISPANIC TRAP */}
         {stage === "briefing" && (
           <div className="space-y-7">
             <section className="space-y-2">
@@ -334,7 +771,6 @@ export function LearnWorkspace({
               </p>
             </section>
 
-            {/* Building Block Formulas */}
             <section className="space-y-3">
               <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 3 Core Building Blocks (Listen &amp; Repeat)
@@ -401,7 +837,6 @@ export function LearnWorkspace({
               </div>
             </section>
 
-            {/* Contrastive Hispanic Trap Alert */}
             <section className="space-y-2.5 rounded-xl border border-amber-500/30 bg-amber-500/[0.05] p-4">
               <div className="flex items-center gap-2 text-xs font-semibold text-amber-200">
                 <AlertTriangle className="h-4 w-4 text-amber-400" />
@@ -448,7 +883,6 @@ export function LearnWorkspace({
           </div>
         )}
 
-        {/* STAGE 2: COMPREHENSIBLE INPUT DIALOGUE */}
         {stage === "dialogue" && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -521,240 +955,16 @@ export function LearnWorkspace({
           </div>
         )}
 
-        {/* STAGE 3: 3 INTERACTIVE PROCEDURALIZATION DRILLS */}
-        {stage === "drills" && (
-          <div className="space-y-6">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-mono uppercase tracking-wider text-primary">
-                Guided Exercise {drillIdx + 1} of {activeUnit.drills.length}
-              </span>
-              <span className="font-mono text-muted-foreground">
-                Zero AI quota used • Instant feedback
-              </span>
-            </div>
+        {stage === "drills" &&
+          renderInteractiveDrillCard(
+            activeDrill,
+            activeUnit.drills.length,
+            () => setStage("dialogue"),
+            "Back to Dialogue",
+            () => void handleAdvanceAfterUnitDrill(activeUnit),
+            "Complete Unit"
+          )}
 
-            <Progress
-              value={Math.round(
-                ((drillIdx + (drillChecked?.passed ? 1 : 0)) /
-                  activeUnit.drills.length) *
-                  100
-              )}
-              className="h-1.5"
-            />
-
-            <div className="space-y-5 rounded-xl border border-border/70 bg-card/45 p-5">
-              {/* DRILL TYPE A: TOKEN ASSEMBLY */}
-              {activeDrill.type === "token_assembly" && (
-                <div className="space-y-4">
-                  <p className="text-sm font-medium leading-relaxed text-foreground">
-                    {useSpanish
-                      ? activeDrill.instructionEs
-                      : activeDrill.instructionEn}
-                  </p>
-
-                  {/* Assembled Sentence Tray */}
-                  <div className="min-h-14 rounded-lg border border-dashed border-border bg-background/60 p-3">
-                    {selectedTokenIndices.length === 0 ? (
-                      <span className="text-xs text-muted-foreground">
-                        Tap word blocks below in order...
-                      </span>
-                    ) : (
-                      <div className="flex flex-wrap gap-1.5">
-                        {selectedTokenIndices.map((tokenIdx, pos) => (
-                          <button
-                            key={`${tokenIdx}-${pos}`}
-                            type="button"
-                            disabled={Boolean(drillChecked?.passed)}
-                            onClick={() => {
-                              setDrillChecked(null);
-                              setSelectedTokenIndices((prev) =>
-                                prev.filter((_, i) => i !== pos)
-                              );
-                            }}
-                            className="rounded-md border border-primary/40 bg-primary/15 px-2.5 py-1 font-mono text-xs font-medium text-foreground transition-colors hover:border-red-400/50"
-                          >
-                            {activeDrill.availableTokens[tokenIdx]}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Available Word Bank */}
-                  <div className="flex flex-wrap gap-2">
-                    {activeDrill.availableTokens.map((token, idx) => {
-                      const alreadyPicked = selectedTokenIndices.includes(idx);
-                      return (
-                        <button
-                          key={`${token}-${idx}`}
-                          type="button"
-                          disabled={
-                            alreadyPicked || Boolean(drillChecked?.passed)
-                          }
-                          onClick={() => {
-                            setDrillChecked(null);
-                            setSelectedTokenIndices((prev) => [...prev, idx]);
-                          }}
-                          className={cn(
-                            "rounded-md border px-3 py-1.5 font-mono text-xs transition-all",
-                            alreadyPicked
-                              ? "border-border/30 bg-white/[0.02] text-muted-foreground/30"
-                              : "border-border/80 bg-background hover:border-primary/50 hover:text-foreground"
-                          )}
-                        >
-                          {token}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {selectedTokenIndices.length > 0 && !drillChecked?.passed && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedTokenIndices([]);
-                        setDrillChecked(null);
-                      }}
-                      className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                      Clear blocks
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* DRILL TYPE B: TRAP CHOICE */}
-              {activeDrill.type === "trap_choice" && (
-                <div className="space-y-3.5">
-                  <p className="text-sm font-medium leading-relaxed text-foreground">
-                    {useSpanish ? activeDrill.promptEs : activeDrill.promptEn}
-                  </p>
-                  <div className="space-y-2">
-                    {activeDrill.options.map((opt, idx) => {
-                      const chosen = selectedChoice === idx;
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          disabled={Boolean(drillChecked?.passed)}
-                          onClick={() => {
-                            setSelectedChoice(idx);
-                            setDrillChecked(null);
-                          }}
-                          className={cn(
-                            "flex w-full items-center gap-3 rounded-lg border p-3 text-left text-xs transition-all sm:text-sm",
-                            chosen
-                              ? "border-primary bg-primary/10 text-foreground"
-                              : "border-border/70 bg-background/50 text-muted-foreground hover:border-border hover:text-foreground"
-                          )}
-                        >
-                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-border font-mono text-[11px]">
-                            {String.fromCharCode(65 + idx)}
-                          </span>
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* DRILL TYPE C: GUIDED FILL */}
-              {activeDrill.type === "guided_fill" && (
-                <div className="space-y-4">
-                  <p className="text-sm font-medium leading-relaxed text-foreground">
-                    {useSpanish
-                      ? activeDrill.instructionEs
-                      : activeDrill.instructionEn}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/60 bg-background/60 p-3.5 text-sm">
-                    <span>{activeDrill.sentenceBefore}</span>
-                    <Input
-                      value={filledText}
-                      disabled={Boolean(drillChecked?.passed)}
-                      placeholder={
-                        attemptedCurrentDrill ? activeDrill.hintPlaceholder : "..."
-                      }
-                      onChange={(e) => {
-                        setFilledText(e.target.value);
-                        setDrillChecked(null);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && filledText.trim()) {
-                          e.preventDefault();
-                          handleCheckCurrentDrill(activeDrill);
-                        }
-                      }}
-                      className="h-8 w-48 font-mono text-xs"
-                    />
-                    <span>{activeDrill.sentenceAfter}</span>
-                  </div>
-                </div>
-              )}
-
-              {/* Drill Check Result */}
-              {drillChecked && (
-                <div
-                  className={cn(
-                    "space-y-1.5 rounded-lg border p-3.5 text-xs",
-                    drillChecked.passed
-                      ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-100"
-                      : "border-amber-500/35 bg-amber-500/10 text-amber-100"
-                  )}
-                >
-                  <p className="font-semibold">
-                    {drillChecked.passed
-                      ? "Correct — pattern locked in!"
-                      : `Not quite yet. Target pattern: "${drillChecked.expectedDisplay}"`}
-                  </p>
-                  <p className="leading-relaxed opacity-90">
-                    {useSpanish
-                      ? activeDrill.explanationEs
-                      : activeDrill.explanationEn}
-                  </p>
-                </div>
-              )}
-
-              {/* Action Footer */}
-              <div className="flex items-center justify-between border-t border-border/40 pt-3">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setStage("dialogue")}
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  Back to Dialogue
-                </Button>
-
-                {drillChecked?.passed ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => void handleAdvanceAfterDrill(activeUnit)}
-                  >
-                    {drillIdx < activeUnit.drills.length - 1
-                      ? "Next Exercise"
-                      : "Complete Unit"}
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={!canCheckDrill}
-                    onClick={() => handleCheckCurrentDrill(activeUnit.drills[drillIdx] ?? activeDrill)}
-                  >
-                    Check Answer
-                  </Button>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* STAGE 4: OUTPUT BRIDGE TO LIVE SIMULATOR / ASYNC / SPEAKING */}
         {stage === "bridge" && (
           <div className="space-y-6 rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/[0.08] via-card/90 to-card/60 p-6">
             <div className="flex items-center gap-2.5 text-emerald-300">
@@ -804,7 +1014,7 @@ export function LearnWorkspace({
   }
 
   // ==========================================================================
-  // VIEW B: CURRICULUM ROADMAP OVERVIEW (A1 FROM ZERO -> B2 SENIOR)
+  // VIEW C: CURRICULUM ROADMAP + PERSONALIZED VAULT REMEDIATION + ROLE LEXICON
   // ==========================================================================
   const completedCount = Object.keys(completionsMap).length;
   const overallProgressPct = Math.round(
@@ -812,12 +1022,12 @@ export function LearnWorkspace({
   );
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-9">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border/45 pb-5">
         <div className="space-y-1">
           <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-primary">
             <BookOpen className="h-3.5 w-3.5" />
-            Structured SLA Curriculum • A1 From Zero → B2+
+            Structured SLA Curriculum • {getRoleTrackLabel(devRole, cefrLevel)}
           </span>
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
             Guided Learning Path
@@ -868,72 +1078,183 @@ export function LearnWorkspace({
         </div>
       )}
 
-      {/* Clean Ordered Unit List (Zero Carditis) */}
-      <div className="divide-y divide-border/45 rounded-xl border border-border/60 bg-card/35">
-        {FOUNDATION_UNITS.map((unit) => {
-          const record = completionsMap[unit.slug];
-          const isRecommended = recommendedUnit?.slug === unit.slug;
+      {/* Dynamic Error-Vault Remediation Micro-Lessons */}
+      {vaultMicroLessons.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <BrainCircuit className="h-4 w-4 text-amber-400" />
+              <h2 className="text-sm font-semibold tracking-tight">
+                Generated From Your Recurring Mistakes
+              </h2>
+            </div>
+            <span className="font-mono text-[11px] text-muted-foreground">
+              Auto-built from Error Vault
+            </span>
+          </div>
 
-          return (
-            <div
-              key={unit.slug}
-              className="flex flex-col justify-between gap-3 p-4 transition-colors hover:bg-white/[0.02] sm:flex-row sm:items-center sm:px-5"
-            >
-              <div className="flex items-start gap-3.5">
+          <div className="divide-y divide-border/45 rounded-xl border border-amber-500/25 bg-amber-500/[0.03]">
+            {vaultMicroLessons.map((lesson) => {
+              const doneNow = drilledVaultIds.has(lesson.vaultItemId);
+              return (
                 <div
-                  className={cn(
-                    "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-semibold",
-                    record
-                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                      : isRecommended
-                        ? "border-primary/50 bg-primary/15 text-primary"
-                        : "border-border/70 bg-background text-muted-foreground"
-                  )}
+                  key={lesson.vaultItemId}
+                  className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center"
                 >
-                  {record ? (
-                    <CheckCircle2 className="h-4 w-4" />
-                  ) : (
-                    unit.unitNumber
-                  )}
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded border border-border/70 bg-white/[0.03] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-foreground">
-                      {unit.cefrBand}
-                    </span>
-                    <h3 className="text-sm font-semibold text-foreground">
-                      {unit.title}
-                    </h3>
-                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
-                      <Clock className="h-3 w-3" />
-                      {unit.estimatedMinutes}m
-                    </span>
-                    {record && (
-                      <span className="font-mono text-[11px] text-emerald-300">
-                        • Best {record.drillScore}%
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <code className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[11px] text-amber-200">
+                        {lesson.patternKey}
+                      </code>
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        {lesson.categoryLabel} • repeated{" "}
+                        {lesson.recurrenceCount}x
                       </span>
+                      {doneNow && (
+                        <span className="font-mono text-[11px] text-emerald-300">
+                          • Drilled today
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      <span className="text-red-300/80 line-through">
+                        {lesson.originalPhrase}
+                      </span>{" "}
+                      →{" "}
+                      <span className="text-emerald-200">
+                        {lesson.correctedPhrase}
+                      </span>
+                    </p>
+                  </div>
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={doneNow ? "outline" : "secondary"}
+                    onClick={() => openVaultMicroLesson(lesson)}
+                    className="shrink-0 self-end sm:self-center"
+                  >
+                    {doneNow ? "Drill Again" : "Fix This Habit (2m)"}
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Clean Ordered 8-Unit Curriculum List */}
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold tracking-tight">
+          Core Engineering Curriculum (A1 → B2)
+        </h2>
+
+        <div className="divide-y divide-border/45 rounded-xl border border-border/60 bg-card/35">
+          {FOUNDATION_UNITS.map((unit) => {
+            const record = completionsMap[unit.slug];
+            const isRecommended = recommendedUnit?.slug === unit.slug;
+
+            return (
+              <div
+                key={unit.slug}
+                className="flex flex-col justify-between gap-3 p-4 transition-colors hover:bg-white/[0.02] sm:flex-row sm:items-center sm:px-5"
+              >
+                <div className="flex items-start gap-3.5">
+                  <div
+                    className={cn(
+                      "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-semibold",
+                      record
+                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                        : isRecommended
+                          ? "border-primary/50 bg-primary/15 text-primary"
+                          : "border-border/70 bg-background text-muted-foreground"
+                    )}
+                  >
+                    {record ? (
+                      <CheckCircle2 className="h-4 w-4" />
+                    ) : (
+                      unit.unitNumber
                     )}
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    {useSpanish ? unit.goalEs : unit.goalEn}
-                  </p>
-                </div>
-              </div>
 
-              <Button
-                type="button"
-                variant={record ? "outline" : isRecommended ? "default" : "secondary"}
-                size="sm"
-                onClick={() => openUnit(unit)}
-                className="shrink-0 self-end sm:self-center"
-              >
-                {record ? "Review Unit" : "Teach Me"}
-              </Button>
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded border border-border/70 bg-white/[0.03] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-foreground">
+                        {unit.cefrBand}
+                      </span>
+                      <h3 className="text-sm font-semibold text-foreground">
+                        {unit.title}
+                      </h3>
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
+                        <Clock className="h-3 w-3" />
+                        {unit.estimatedMinutes}m
+                      </span>
+                      {record && (
+                        <span className="font-mono text-[11px] text-emerald-300">
+                          • Best {record.drillScore}%
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {useSpanish ? unit.goalEs : unit.goalEn}
+                    </p>
+                  </div>
+                </div>
+
+                <Button
+                  type="button"
+                  variant={
+                    record ? "outline" : isRecommended ? "default" : "secondary"
+                  }
+                  size="sm"
+                  onClick={() => openUnit(unit)}
+                  className="shrink-0 self-end sm:self-center"
+                >
+                  {record ? "Review Unit" : "Teach Me"}
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Track-Specific Engineering Phrases Strip */}
+      <section className="space-y-3 border-t border-border/40 pt-6">
+        <div className="flex items-center gap-2">
+          <Wrench className="h-3.5 w-3.5 text-primary" />
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            High-Frequency Phrases for Your Track ({devRole.replace("_", " ")})
+          </h2>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          {roleLexicon.map((entry, idx) => (
+            <div
+              key={idx}
+              className="space-y-1.5 rounded-xl border border-border/50 bg-card/30 p-3.5 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <code className="font-mono font-semibold text-primary">
+                  {entry.term}
+                </code>
+                <TtsPlayButton
+                  text={entry.sampleSentence}
+                  speed={ttsSpeed}
+                  label="Hear"
+                />
+              </div>
+              <p className="leading-relaxed text-foreground">
+                &ldquo;{entry.sampleSentence}&rdquo;
+              </p>
+              {useSpanish && (
+                <p className="text-[11px] text-muted-foreground">
+                  {entry.noteEs}
+                </p>
+              )}
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

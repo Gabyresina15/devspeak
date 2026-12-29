@@ -6,6 +6,11 @@ import {
   FOUNDATION_UNITS,
   getRecommendedNextUnit,
 } from "@/lib/learn/curriculum";
+import {
+  buildDynamicVaultMicroLesson,
+  ROLE_CONTEXT_LEXICON,
+  selectTopVaultItemsForRemediation,
+} from "@/lib/learn/remediation";
 import { inspectAndRedactSecrets } from "@/lib/ai/guardrails";
 import { calculateXpAward } from "@/lib/engagement/habit-engine";
 
@@ -89,6 +94,72 @@ describe("v6 guided curriculum", () => {
     expect(
       calculateXpAward("foundation_lesson", { highAccuracy: true }).xpEarned
     ).toBe(30);
+  });
+
+  it("synthesizes deterministic 3-drill remediation micro-lessons from recurring Error Vault items", () => {
+    const lessons = selectTopVaultItemsForRemediation(
+      [
+        {
+          id: "item-low",
+          pattern_key: "minor_typo",
+          category: "vocabulary",
+          original_phrase: "I deploy code yesterday.",
+          corrected_phrase: "I deployed the code yesterday.",
+          explanation: "Use Past Simple with yesterday.",
+          technical_context: "Daily Standup",
+          recurrence_count: 1,
+        },
+        {
+          id: "item-high",
+          pattern_key: "false_friend_actually",
+          category: "false_friend",
+          original_phrase: "Actually I work on the auth API.",
+          corrected_phrase: "Right now I am working on the auth API.",
+          explanation: "Use 'Right now' instead of 'Actually'.",
+          technical_context: "Morning Standup",
+          recurrence_count: 4,
+        },
+      ],
+      2
+    );
+
+    expect(lessons).toHaveLength(2);
+    expect(lessons[0]?.vaultItemId).toBe("item-high");
+
+    const topLesson = buildDynamicVaultMicroLesson({
+      id: "item-high",
+      pattern_key: "false_friend_actually",
+      category: "false_friend",
+      original_phrase: "Actually I work on the auth API.",
+      corrected_phrase: "Right now I am working on the auth API.",
+      explanation: "Use 'Right now' instead of 'Actually'.",
+      technical_context: "Morning Standup",
+      recurrence_count: 4,
+    });
+
+    expect(topLesson.drills).toHaveLength(3);
+    const [d1, d2, d3] = topLesson.drills;
+    if (d1.type !== "token_assembly" || d2.type !== "trap_choice" || d3.type !== "guided_fill") {
+      throw new Error("unexpected drill sequence");
+    }
+    expect(
+      evaluateFoundationDrill(d1, { assembledTokens: d1.expectedTokens }).passed
+    ).toBe(true);
+    expect(
+      evaluateFoundationDrill(d2, { selectedOptionIndex: d2.correctIndex }).passed
+    ).toBe(true);
+    expect(
+      evaluateFoundationDrill(d3, { filledText: d3.acceptedAnswers[0] ?? "" }).passed
+    ).toBe(true);
+
+    expect(Object.keys(ROLE_CONTEXT_LEXICON)).toEqual([
+      "frontend",
+      "backend",
+      "full_stack",
+      "mobile",
+      "devops",
+      "data_ai",
+    ]);
   });
 });
 
