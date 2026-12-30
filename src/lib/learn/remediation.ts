@@ -1,7 +1,7 @@
 import type { CefrLevel, DevRole, ErrorCategory } from "@/types/database";
 import { ERROR_CATEGORY_LABELS } from "@/lib/validations/domain";
 import { buildTechnicalCloze } from "@/lib/srs/exercises";
-import type { FoundationDrill } from "@/lib/learn/curriculum";
+import type { FoundationDrill } from "@/lib/learn/types";
 
 export interface VaultRemediationInput {
   id: string;

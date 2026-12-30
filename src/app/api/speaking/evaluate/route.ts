@@ -239,6 +239,15 @@ Focus strictly on SPOKEN communication (not stiff academic prose):
 
   if (turnError) {
     console.error("[speaking/evaluate] Turn insert error:", turnError);
+    await admin
+      .from("practice_sessions")
+      .delete()
+      .eq("id", session.id)
+      .eq("user_id", user.id);
+    return NextResponse.json(
+      { error: "Could not save your speaking transcript. Please retry." },
+      { status: 500 }
+    );
   }
 
   const savedErrors = await persistExtractedErrorsToVault({

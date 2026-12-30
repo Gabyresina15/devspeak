@@ -14,7 +14,6 @@ import { CEFR_LEVEL_META } from "@/lib/validations/domain";
 import {
   reconcileCefrLevels,
   scoreObjectivePlacementItems,
-  type ObjectiveScoreSummary,
 } from "@/lib/onboarding/placement-items";
 import { isolateUserLinguisticSample } from "@/lib/ai/guardrails";
 import { checkAiProviderStatus, getLanguageModel } from "@/lib/ai/provider";
@@ -23,35 +22,6 @@ import { consumeUserDailyAiQuota } from "@/lib/ai/quota";
 import { buildPlacementEvaluatorPrompt } from "@/lib/ai/prompts/placement";
 import { computeErrorFingerprint } from "@/lib/srs/deduplication";
 import { formatDbError } from "@/lib/api/db-error";
-
-function buildDeterministicFallbackEvaluation(
-  objective: ObjectiveScoreSummary,
-  sanitizedSamples: readonly string[]
-): LlmPlacementEvaluation {
-  const combinedLength = sanitizedSamples.join(" ").trim().length;
-  const writingEstimate = Math.min(
-    95,
-    Math.max(20, Math.round(objective.percentage * 0.85 + Math.min(15, combinedLength / 18)))
-  );
-
-  return {
-    assignedLevel: objective.baselineLevel,
-    writingScore: writingEstimate,
-    grammarAccuracyScore: objective.percentage,
-    technicalClarityScore: writingEstimate,
-    rationaleEn: `Based on your progressive technical assessment (${objective.correctCount}/10 objective items, ${objective.percentage}% weighted score), your starting profile is calibrated at ${objective.baselineLevel}. Connect or verify your AI provider key to unlock deep LLM feedback on open responses.`,
-    rationaleEs: `Según tu evaluación técnica progresiva (${objective.correctCount}/10 ítems objetivos, ${objective.percentage}% ponderado), tu nivel inicial quedó calibrado en ${objective.baselineLevel}. Configurá o verificá la API key de IA para habilitar el análisis detallado de respuestas abiertas.`,
-    strengths: [
-      `Completed ${objective.correctCount} of 10 progressive engineering items accurately.`,
-      "Submitted both written engineering communication samples.",
-    ],
-    priorityFocusAreas: [
-      `Consolidate ${objective.baselineLevel} functional grammar and status reporting.`,
-      "Practice active daily scenarios in the Remote Work Simulator.",
-    ],
-    extractedErrors: [],
-  };
-}
 
 export async function POST(request: Request) {
   if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
@@ -130,78 +100,80 @@ export async function POST(request: Request) {
     openSample1.hasRedactions || openSample2.hasRedactions;
 
   const providerStatus = checkAiProviderStatus();
-  let evaluationMode: "ai_smart" | "heuristic_fallback" = "ai_smart";
-  let fallbackNotice: string | null = null;
+  if (!providerStatus.configured) {
+    return NextResponse.json(
+      {
+        error:
+          "AI placement evaluator is currently unavailable. Your answers remain intact — please retry in a moment.",
+        retryable: true,
+      },
+      { status: 503 }
+    );
+  }
+
+  const quota = await consumeUserDailyAiQuota(supabase, {
+    tokensDelta: 950,
+  });
+
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        error: `Daily AI quota reached (${quota.dailyLimit} requests/day). Your written answers are preserved—try again tomorrow or import an EF SET score.`,
+      },
+      { status: 429 }
+    );
+  }
+
+  const evaluationMode = "ai_smart" as const;
+  const fallbackNotice: string | null = null;
   let evaluation: LlmPlacementEvaluation;
 
-  if (providerStatus.configured) {
-    const quota = await consumeUserDailyAiQuota(supabase, {
-      tokensDelta: 950,
+  try {
+    const model = getLanguageModel("smart");
+    const { system, prompt } = buildPlacementEvaluatorPrompt({
+      devRole: input.devRole,
+      objectiveSummary,
+      wrappedOpenResponse1: openSample1.wrappedSample,
+      wrappedOpenResponse2: openSample2.wrappedSample,
     });
 
-    if (!quota.allowed) {
-      return NextResponse.json(
-        {
-          error: `Daily AI quota reached (${quota.dailyLimit} requests/day). Your written answers are preserved—try again tomorrow or import an EF SET score.`,
-        },
-        { status: 429 }
-      );
-    }
+    const rawEval = await generateStrictStructuredObject({
+      model,
+      schema: LlmPlacementEvaluationSchema,
+      schemaName: "CefrPlacementEvaluation",
+      system,
+      prompt,
+      temperature: 0.2,
+    });
 
-    try {
-      const model = getLanguageModel("smart");
-      const { system, prompt } = buildPlacementEvaluatorPrompt({
-        devRole: input.devRole,
-        objectiveSummary,
-        wrappedOpenResponse1: openSample1.wrappedSample,
-        wrappedOpenResponse2: openSample2.wrappedSample,
-      });
+    const reconciledLevel = reconcileCefrLevels(
+      objectiveSummary.baselineLevel,
+      rawEval.assignedLevel
+    );
 
-      const rawEval = await generateStrictStructuredObject({
-        model,
-        schema: LlmPlacementEvaluationSchema,
-        schemaName: "CefrPlacementEvaluation",
-        system,
-        prompt,
-        temperature: 0.2,
-      });
-
-      const reconciledLevel = reconcileCefrLevels(
-        objectiveSummary.baselineLevel,
-        rawEval.assignedLevel
-      );
-
-      evaluation = {
-        ...rawEval,
-        assignedLevel: reconciledLevel,
-        writingScore: Math.max(0, Math.min(100, Math.round(rawEval.writingScore))),
-        grammarAccuracyScore: Math.max(
-          0,
-          Math.min(100, Math.round(rawEval.grammarAccuracyScore))
-        ),
-        technicalClarityScore: Math.max(
-          0,
-          Math.min(100, Math.round(rawEval.technicalClarityScore))
-        ),
-      };
-    } catch (aiError) {
-      evaluationMode = "heuristic_fallback";
-      fallbackNotice =
-        aiError instanceof Error
-          ? `External AI evaluation encountered a temporary error (${aiError.message}). Applied deterministic CEFR calibration so your progress was saved without data loss.`
-          : "External AI evaluation was temporarily unavailable. Applied deterministic CEFR calibration.";
-      evaluation = buildDeterministicFallbackEvaluation(objectiveSummary, [
-        openSample1.sanitizedText,
-        openSample2.sanitizedText,
-      ]);
-    }
-  } else {
-    evaluationMode = "heuristic_fallback";
-    fallbackNotice = `AI key (${providerStatus.missingEnvVar ?? "META_API_KEY"}) is not set in .env.local yet. Used deterministic objective scoring (${objectiveSummary.baselineLevel}); you can re-run full AI evaluation anytime.`;
-    evaluation = buildDeterministicFallbackEvaluation(objectiveSummary, [
-      openSample1.sanitizedText,
-      openSample2.sanitizedText,
-    ]);
+    evaluation = {
+      ...rawEval,
+      assignedLevel: reconciledLevel,
+      writingScore: Math.max(0, Math.min(100, Math.round(rawEval.writingScore))),
+      grammarAccuracyScore: Math.max(
+        0,
+        Math.min(100, Math.round(rawEval.grammarAccuracyScore))
+      ),
+      technicalClarityScore: Math.max(
+        0,
+        Math.min(100, Math.round(rawEval.technicalClarityScore))
+      ),
+    };
+  } catch (aiError) {
+    console.error("[onboarding/placement] AI evaluation failed:", aiError);
+    return NextResponse.json(
+      {
+        error:
+          "AI placement evaluation failed temporarily. No heuristic level was saved and your answers remain intact — please retry.",
+        retryable: true,
+      },
+      { status: 503 }
+    );
   }
 
   const finalLevel = evaluation.assignedLevel;

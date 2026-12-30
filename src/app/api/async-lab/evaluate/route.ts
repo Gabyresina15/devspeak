@@ -222,6 +222,15 @@ Extract real mistakes into "extractedErrors" using canonical snake_case patternK
 
   if (turnError) {
     console.error("[async-lab/evaluate] Turn insert error:", turnError);
+    await admin
+      .from("practice_sessions")
+      .delete()
+      .eq("id", session.id)
+      .eq("user_id", user.id);
+    return NextResponse.json(
+      { error: "Could not save your writing submission. Please retry." },
+      { status: 500 }
+    );
   }
 
   const savedErrors = await persistExtractedErrorsToVault({

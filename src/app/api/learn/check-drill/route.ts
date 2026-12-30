@@ -1,0 +1,87 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getSupabaseEnv } from "@/lib/supabase/env";
+import {
+  FOUNDATION_UNITS,
+  evaluateFoundationDrill,
+} from "@/lib/learn/curriculum";
+
+const CheckDrillRequestSchema = z.object({
+  unitSlug: z.string().trim().min(3).max(80),
+  drillId: z.string().trim().min(2).max(80),
+  submission: z.object({
+    assembledTokens: z.array(z.string().max(80)).max(30).optional(),
+    selectedOptionIndex: z.number().int().min(0).max(5).nullable().optional(),
+    filledText: z.string().max(300).optional(),
+  }),
+});
+
+/**
+ * Fast, zero-AI-cost server drill checker so curriculum answer keys never ship
+ * to the browser bundle (SEC-06).
+ */
+export async function POST(request: Request) {
+  if (!getSupabaseEnv().isConfigured) {
+    return NextResponse.json(
+      { error: "Supabase is not configured." },
+      { status: 503 }
+    );
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401 }
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+
+  const parsed = CheckDrillRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Invalid drill payload." },
+      { status: 400 }
+    );
+  }
+
+  const unit = FOUNDATION_UNITS.find((u) => u.slug === parsed.data.unitSlug);
+  if (!unit) {
+    return NextResponse.json(
+      { error: "Foundation unit not found." },
+      { status: 404 }
+    );
+  }
+
+  const drill = unit.drills.find((d) => d.id === parsed.data.drillId);
+  if (!drill) {
+    return NextResponse.json(
+      { error: "Drill not found in unit." },
+      { status: 404 }
+    );
+  }
+
+  const result = evaluateFoundationDrill(drill, {
+    assembledTokens: parsed.data.submission.assembledTokens,
+    selectedOptionIndex: parsed.data.submission.selectedOptionIndex ?? null,
+    filledText: parsed.data.submission.filledText,
+  });
+
+  return NextResponse.json({
+    passed: result.passed,
+    expectedDisplay: result.expectedDisplay,
+    explanationEs: drill.explanationEs,
+    explanationEn: drill.explanationEn,
+  });
+}

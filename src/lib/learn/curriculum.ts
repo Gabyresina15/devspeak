@@ -1,61 +1,28 @@
 import type { CefrLevel } from "@/types/database";
-import { CEFR_LEVELS } from "@/lib/validations/domain";
+import {
+  buildUnitPretestChallenge,
+  evaluateFoundationDrill,
+  getRecommendedNextClientUnit,
+  type ClientFoundationDrill,
+  type ClientFoundationUnit,
+  type DialogueTurnLine,
+  type FormulaBlock,
+  type FoundationDrill,
+  type HispanicTrapCard,
+  type UnitPretestChallenge,
+} from "@/lib/learn/types";
 
-export interface FormulaBlock {
-  pattern: string;
-  exampleEn: string;
-  translationEs: string;
-  pronunciationTip: string;
-}
-
-export interface HispanicTrapCard {
-  wrongEn: string;
-  whyWrongEs: string;
-  whyWrongEn: string;
-  naturalEn: string;
-  patternKey: string;
-}
-
-export interface DialogueTurnLine {
-  speaker: string;
-  textEn: string;
-  translationEs: string;
-  highlightedChunk: string;
-}
-
-export type FoundationDrill =
-  | {
-      id: string;
-      type: "token_assembly";
-      instructionEs: string;
-      instructionEn: string;
-      availableTokens: readonly string[];
-      expectedTokens: readonly string[];
-      explanationEs: string;
-      explanationEn: string;
-    }
-  | {
-      id: string;
-      type: "trap_choice";
-      promptEs: string;
-      promptEn: string;
-      options: readonly [string, string, string];
-      correctIndex: 0 | 1 | 2;
-      explanationEs: string;
-      explanationEn: string;
-    }
-  | {
-      id: string;
-      type: "guided_fill";
-      instructionEs: string;
-      instructionEn: string;
-      sentenceBefore: string;
-      sentenceAfter: string;
-      acceptedAnswers: readonly string[];
-      hintPlaceholder: string;
-      explanationEs: string;
-      explanationEn: string;
-    };
+export {
+  buildUnitPretestChallenge,
+  evaluateFoundationDrill,
+  type ClientFoundationDrill,
+  type ClientFoundationUnit,
+  type DialogueTurnLine,
+  type FormulaBlock,
+  type FoundationDrill,
+  type HispanicTrapCard,
+  type UnitPretestChallenge,
+};
 
 export interface FoundationUnit {
   slug: string;
@@ -2480,113 +2447,68 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
   },
 ];
 
-function normalizeAnswerText(raw: string): string {
-  return raw
-    .toLowerCase()
-    .trim()
-    .replace(/[.,!?;:]+$/g, "")
-    .replace(/\s+/g, " ");
+function toClientDrill(drill: FoundationDrill): ClientFoundationDrill {
+  switch (drill.type) {
+    case "token_assembly":
+      return {
+        id: drill.id,
+        type: "token_assembly",
+        instructionEs: drill.instructionEs,
+        instructionEn: drill.instructionEn,
+        availableTokens: drill.availableTokens,
+      };
+    case "trap_choice":
+      return {
+        id: drill.id,
+        type: "trap_choice",
+        promptEs: drill.promptEs,
+        promptEn: drill.promptEn,
+        options: drill.options,
+      };
+    case "guided_fill":
+      return {
+        id: drill.id,
+        type: "guided_fill",
+        instructionEs: drill.instructionEs,
+        instructionEn: drill.instructionEn,
+        sentenceBefore: drill.sentenceBefore,
+        sentenceAfter: drill.sentenceAfter,
+        hintPlaceholder: drill.hintPlaceholder,
+      };
+  }
 }
 
-export function evaluateFoundationDrill(
-  drill: FoundationDrill,
-  attempt: {
-    assembledTokens?: readonly string[];
-    selectedOptionIndex?: number | null;
-    filledText?: string;
-  }
-): { passed: boolean; expectedDisplay: string } {
-  switch (drill.type) {
-    case "token_assembly": {
-      const userJoined = (attempt.assembledTokens ?? []).join(" ").trim();
-      const targetJoined = drill.expectedTokens.join(" ").trim();
-      return {
-        passed:
-          normalizeAnswerText(userJoined) === normalizeAnswerText(targetJoined),
-        expectedDisplay: targetJoined,
-      };
-    }
-    case "trap_choice": {
-      return {
-        passed: attempt.selectedOptionIndex === drill.correctIndex,
-        expectedDisplay: drill.options[drill.correctIndex] ?? "",
-      };
-    }
-    case "guided_fill": {
-      const userClean = normalizeAnswerText(attempt.filledText ?? "");
-      const passed = drill.acceptedAnswers.some(
-        (ans) => normalizeAnswerText(ans) === userClean
-      );
-      return {
-        passed,
-        expectedDisplay: drill.acceptedAnswers[0] ?? "",
-      };
-    }
-  }
+/**
+ * Strips all drill answer keys (`expectedTokens`, `correctIndex`, `acceptedAnswers`)
+ * and post-check explanations so curriculum answer keys never enter browser bundles (SEC-06).
+ */
+export function getPublicFoundationUnits(): ClientFoundationUnit[] {
+  return FOUNDATION_UNITS.map((unit) => ({
+    slug: unit.slug,
+    unitNumber: unit.unitNumber,
+    cefrBand: unit.cefrBand,
+    estimatedMinutes: unit.estimatedMinutes,
+    title: unit.title,
+    goalEs: unit.goalEs,
+    goalEn: unit.goalEn,
+    teach: unit.teach,
+    inputDialogue: unit.inputDialogue,
+    drills: [
+      toClientDrill(unit.drills[0]),
+      toClientDrill(unit.drills[1]),
+      toClientDrill(unit.drills[2]),
+    ],
+    outputBridge: unit.outputBridge,
+  }));
 }
 
 export function getRecommendedNextUnit(
   completedSlugs: ReadonlySet<string>,
   userCefrLevel: CefrLevel
 ): FoundationUnit | null {
-  const userIdx = CEFR_LEVELS.indexOf(userCefrLevel);
-
-  // For A1/A2 learners, always build sequentially from Unit 1 upward so there are zero knowledge gaps
-  if (userIdx <= 1) {
-    const firstUnfinished = FOUNDATION_UNITS.find(
-      (u) => !completedSlugs.has(u.slug)
-    );
-    return firstUnfinished ?? null;
-  }
-
-  // For B1+ learners, prioritize uncompleted units at or near their band first, then any earlier unfinished unit
-  const atOrAboveBand = FOUNDATION_UNITS.find(
-    (u) =>
-      CEFR_LEVELS.indexOf(u.cefrBand) >= Math.min(userIdx, 3) &&
-      !completedSlugs.has(u.slug)
+  return getRecommendedNextClientUnit(
+    FOUNDATION_UNITS,
+    completedSlugs,
+    userCefrLevel
   );
-  if (atOrAboveBand) return atOrAboveBand;
-
-  return FOUNDATION_UNITS.find((u) => !completedSlugs.has(u.slug)) ?? null;
-}
-
-export interface UnitPretestChallenge {
-  questionEs: string;
-  questionEn: string;
-  options: readonly [string, string];
-  correctIndex: 0 | 1;
-  primeMessagePassEs: string;
-  primeMessagePassEn: string;
-  primeMessageFailEs: string;
-  primeMessageFailEn: string;
-}
-
-/**
- * Generates a 10-second Pretest ("Productive Failure / Forward-Testing Effect",
- * Roediger & Kapur) BEFORE revealing the explicit rule in Stage 1.
- */
-export function buildUnitPretestChallenge(
-  unit: FoundationUnit
-): UnitPretestChallenge {
-  const naturalFirst = unit.unitNumber % 2 === 0;
-  const options: readonly [string, string] = naturalFirst
-    ? [unit.teach.hispanicTrap.naturalEn, unit.teach.hispanicTrap.wrongEn]
-    : [unit.teach.hispanicTrap.wrongEn, unit.teach.hispanicTrap.naturalEn];
-
-  return {
-    questionEs:
-      "Micro-Pretest (10s antes de ver la regla): ¿Cuál de estas dos frases suena natural y correcta en un equipo internacional?",
-    questionEn:
-      "10-Second Pretest (guess BEFORE reading the rule to prime memory): Which phrasing is natural and accurate in a global team?",
-    options,
-    correctIndex: naturalFirst ? 0 : 1,
-    primeMessagePassEs:
-      "¡Intuición afilada! Ahora confirmá abajo la regla exacta para poder aplicarla bajo presión.",
-    primeMessagePassEn:
-      "Sharp intuition! Confirm the structural rule below so you can deploy it automatically under pressure.",
-    primeMessageFailEs:
-      "¡Excelente que haya saltado ahora! Fallar el pretest activa atención selectiva (Productive Failure): mirá abajo exactamente por qué era una trampa.",
-    primeMessageFailEn:
-      "Productive Failure activated! Guessing the trap first primes your brain to encode the rule below 2x deeper.",
-  };
 }

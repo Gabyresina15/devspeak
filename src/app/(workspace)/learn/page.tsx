@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getPublicFoundationUnits } from "@/lib/learn/curriculum";
 import { selectTopVaultItemsForRemediation } from "@/lib/learn/remediation";
 import {
   LearnWorkspace,
@@ -72,6 +73,7 @@ export default async function LearnPage({
       devRole={profile.dev_role}
       spanishSupport={profile.spanish_support_enabled}
       ttsSpeed={Number(profile.tts_speed)}
+      units={getPublicFoundationUnits()}
       initialCompletions={completions}
       vaultMicroLessons={vaultMicroLessons}
       initialUnitSlug={resolvedQuery.unit ?? null}

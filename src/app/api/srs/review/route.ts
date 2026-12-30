@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/admin";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { SrsReviewSubmissionSchema } from "@/lib/validations/srs";
 import { LlmSrsGradeSchema } from "@/lib/validations/ai";
@@ -23,9 +27,9 @@ import { generateStrictStructuredObject } from "@/lib/ai/structured";
 import { consumeUserDailyAiQuota } from "@/lib/ai/quota";
 
 export async function POST(request: Request) {
-  if (!getSupabaseEnv().isConfigured) {
+  if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
     return NextResponse.json(
-      { error: "Supabase is not configured." },
+      { error: "Server review persistence is not configured." },
       { status: 503 }
     );
   }
@@ -175,8 +179,9 @@ If the learner wrote a valid, grammatically sound alternative technical phrasing
   );
 
   const nowIso = new Date().toISOString();
+  const admin = createSupabaseAdminClient();
 
-  let { error: updateError } = await supabase
+  const { error: updateError } = await admin
     .from("error_vault_items")
     .update({
       ease_factor: scheduleUpdate.easeFactorCompat,
@@ -193,32 +198,14 @@ If the learner wrote a valid, grammatically sound alternative technical phrasing
     .eq("id", item.id)
     .eq("user_id", user.id);
 
-  // Backward-compatible fallback if 0009 hasn't been applied on a local DB yet
-  if (updateError) {
-    const fallbackRes = await supabase
-      .from("error_vault_items")
-      .update({
-        ease_factor: scheduleUpdate.easeFactorCompat,
-        interval_days: scheduleUpdate.intervalDays,
-        repetitions: scheduleUpdate.repetitions,
-        lapses: scheduleUpdate.lapses,
-        is_mastered: scheduleUpdate.isMastered,
-        next_review_at: scheduleUpdate.nextReviewAt,
-        last_reviewed_at: nowIso,
-      })
-      .eq("id", item.id)
-      .eq("user_id", user.id);
-    updateError = fallbackRes.error;
-  }
-
   if (updateError) {
     return NextResponse.json(
-      { error: `Failed to update SRS schedule: ${updateError.message}` },
+      { error: "Failed to update spaced repetition schedule. Please retry." },
       { status: 500 }
     );
   }
 
-  const { error: logErr } = await supabase.from("srs_review_logs").insert({
+  const { error: logErr } = await admin.from("srs_review_logs").insert({
     item_id: item.id,
     user_id: user.id,
     exercise_type: input.exerciseType,
@@ -234,18 +221,11 @@ If the learner wrote a valid, grammatically sound alternative technical phrasing
   });
 
   if (logErr) {
-    await supabase.from("srs_review_logs").insert({
-      item_id: item.id,
-      user_id: user.id,
-      exercise_type: input.exerciseType,
-      prompt_shown: input.promptShown.slice(0, 800),
-      user_answer: isolated.sanitizedText.slice(0, 600),
-      grade: finalGrade,
-      feedback: feedbackText.slice(0, 600),
-      previous_interval: item.interval_days,
-      new_interval: scheduleUpdate.intervalDays,
-      new_ease_factor: scheduleUpdate.easeFactorCompat,
-    });
+    console.error("[srs/review] Failed to insert review log:", logErr);
+    return NextResponse.json(
+      { error: "Failed to record spaced repetition review log. Please retry." },
+      { status: 500 }
+    );
   }
 
   const reward = await recordEngagementEvent({

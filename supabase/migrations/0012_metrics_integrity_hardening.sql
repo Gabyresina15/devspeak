@@ -74,8 +74,13 @@ revoke insert, update, delete on table public.practice_sessions from authenticat
 revoke insert, update, delete on table public.session_turns from authenticated;
 revoke insert, update, delete on table public.lesson_completions from authenticated;
 revoke insert, update, delete on table public.cefr_assessments from authenticated;
+revoke insert, update, delete on table public.srs_review_logs from authenticated;
+-- Also block direct client INSERT/UPDATE on error_vault_items so learners cannot
+-- flip `is_mastered = true` via PostgREST to spoof CEFR exam mastery gates.
+-- Keep SELECT and DELETE so users can inspect and remove their own vault rows.
+revoke insert, update on table public.error_vault_items from authenticated;
 
--- Defense in depth: drop obsolete client write RLS policies on those 4 tables
+-- Defense in depth: drop obsolete client write RLS policies on those tables
 drop policy if exists "practice_sessions_insert_own" on public.practice_sessions;
 drop policy if exists "practice_sessions_update_own" on public.practice_sessions;
 drop policy if exists "practice_sessions_delete_own" on public.practice_sessions;
@@ -83,6 +88,9 @@ drop policy if exists "session_turns_insert_own" on public.session_turns;
 drop policy if exists "lesson_completions_insert_own" on public.lesson_completions;
 drop policy if exists "lesson_completions_update_own" on public.lesson_completions;
 drop policy if exists "cefr_assessments_insert_own" on public.cefr_assessments;
+drop policy if exists "srs_review_logs_insert_own" on public.srs_review_logs;
+drop policy if exists "error_vault_insert_own" on public.error_vault_items;
+drop policy if exists "error_vault_update_own" on public.error_vault_items;
 
 -- 4. SEC-03: Revoke direct browser execution of `record_cefr_exam_attempt`
 revoke execute on function public.record_cefr_exam_attempt(

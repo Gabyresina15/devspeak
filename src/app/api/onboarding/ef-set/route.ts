@@ -56,6 +56,23 @@ export async function POST(request: Request) {
   const input = parsed.data;
   const levelMeta = CEFR_LEVEL_META[input.assignedLevel];
 
+  // Protect exam-verified CEFR levels from being overwritten by self-reported EF SET imports
+  const { data: existingProfile } = await supabase
+    .from("profiles")
+    .select("cefr_level, cefr_level_source")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (existingProfile?.cefr_level_source === "verified_exam") {
+    return NextResponse.json(
+      {
+        error:
+          "Your CEFR level is certified by an official 4-skill promotion exam and cannot be overwritten by a self-reported EF SET import.",
+      },
+      { status: 409 }
+    );
+  }
+
   const numericSubScores = [
     input.readingScore,
     input.listeningScore,

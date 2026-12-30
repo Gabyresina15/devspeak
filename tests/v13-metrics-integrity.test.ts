@@ -11,6 +11,10 @@ import {
   getPublicListeningClips,
   gradeListeningClipSubmission,
 } from "@/lib/listening/clips";
+import {
+  FOUNDATION_UNITS,
+  getPublicFoundationUnits,
+} from "@/lib/learn/curriculum";
 
 function listFilesRecursive(dir: string): string[] {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -67,6 +71,13 @@ describe("PR 1 — Metrics Integrity, Server-Only Admin Boundary & Answer Key St
     expect(clipsJson).not.toContain("explanationEs");
     expect(clipsJson).not.toContain("explanationEn");
     expect(clientClips).toHaveLength(LISTENING_CLIPS.length);
+
+    const clientUnits = getPublicFoundationUnits();
+    const unitsJson = JSON.stringify(clientUnits);
+    expect(unitsJson).not.toContain("expectedTokens");
+    expect(unitsJson).not.toContain("acceptedAnswers");
+    expect(unitsJson).not.toContain("correctIndex");
+    expect(clientUnits).toHaveLength(FOUNDATION_UNITS.length);
   });
 
   it("ensures client components never import server answer-key banks (SEC-06)", () => {
@@ -96,6 +107,13 @@ describe("PR 1 — Metrics Integrity, Server-Only Admin Boundary & Answer Key St
     );
     expect(listeningClient).not.toContain("LISTENING_CLIPS");
     expect(listeningClient).not.toContain("@/lib/listening/clips");
+
+    const learnClient = fs.readFileSync(
+      path.join(process.cwd(), "src/components/learn/learn-workspace.tsx"),
+      "utf8"
+    );
+    expect(learnClient).not.toContain("FOUNDATION_UNITS");
+    expect(learnClient).not.toContain("@/lib/learn/curriculum");
   });
 
   it("grades listening submissions strictly server-side (SEC-02)", () => {
@@ -152,6 +170,12 @@ describe("PR 1 — Metrics Integrity, Server-Only Admin Boundary & Answer Key St
       "revoke insert, update, delete on table public.cefr_assessments from authenticated;"
     );
     expect(sql).toContain(
+      "revoke insert, update, delete on table public.srs_review_logs from authenticated;"
+    );
+    expect(sql).toContain(
+      "revoke insert, update on table public.error_vault_items from authenticated;"
+    );
+    expect(sql).toContain(
       "revoke execute on function public.record_cefr_exam_attempt("
     );
     expect(sql).toContain(
@@ -167,6 +191,7 @@ describe("PR 1 — Metrics Integrity, Server-Only Admin Boundary & Answer Key St
       "src/app/api/speaking/evaluate/route.ts",
       "src/app/api/async-lab/evaluate/route.ts",
       "src/app/api/exam/submit/route.ts",
+      "src/app/api/onboarding/placement/route.ts",
     ];
 
     for (const relPath of routesToCheck) {
@@ -183,6 +208,17 @@ describe("PR 1 — Metrics Integrity, Server-Only Admin Boundary & Answer Key St
       expect(src, `${relPath} must not build offline heuristic exam scores`).not.toContain(
         "buildFallbackProductiveEval"
       );
+      expect(src, `${relPath} must not persist heuristic placement levels`).not.toContain(
+        "buildDeterministicFallbackEvaluation"
+      );
     }
+
+    // Protect verified_exam CEFR level from EF SET self-report overwrite
+    const efSetSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/onboarding/ef-set/route.ts"),
+      "utf8"
+    );
+    expect(efSetSrc).toContain('cefr_level_source === "verified_exam"');
+    expect(efSetSrc).toContain("{ status: 409 }");
   });
 });

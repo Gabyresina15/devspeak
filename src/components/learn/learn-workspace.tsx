@@ -22,11 +22,11 @@ import type { CefrLevel, DevRole } from "@/types/database";
 import {
   buildUnitPretestChallenge,
   evaluateFoundationDrill,
-  FOUNDATION_UNITS,
-  getRecommendedNextUnit,
+  getRecommendedNextClientUnit,
+  type ClientFoundationDrill,
+  type ClientFoundationUnit,
   type FoundationDrill,
-  type FoundationUnit,
-} from "@/lib/learn/curriculum";
+} from "@/lib/learn/types";
 import {
   getRoleTrackLabel,
   ROLE_CONTEXT_LEXICON,
@@ -52,6 +52,7 @@ interface LearnWorkspaceProps {
   devRole: DevRole;
   spanishSupport: boolean;
   ttsSpeed: number;
+  units: readonly ClientFoundationUnit[];
   initialCompletions: CompletedUnitRecord[];
   vaultMicroLessons: DynamicVaultMicroLesson[];
   initialUnitSlug?: string | null;
@@ -76,6 +77,7 @@ export function LearnWorkspace({
   devRole,
   spanishSupport,
   ttsSpeed,
+  units,
   initialCompletions,
   vaultMicroLessons,
   initialUnitSlug,
@@ -96,10 +98,7 @@ export function LearnWorkspace({
 
   const [activeUnitSlug, setActiveUnitSlug] = React.useState<string | null>(
     () => {
-      if (
-        initialUnitSlug &&
-        FOUNDATION_UNITS.some((u) => u.slug === initialUnitSlug)
-      ) {
+      if (initialUnitSlug && units.some((u) => u.slug === initialUnitSlug)) {
         return initialUnitSlug;
       }
       return null;
@@ -131,7 +130,10 @@ export function LearnWorkspace({
   const [drillChecked, setDrillChecked] = React.useState<{
     passed: boolean;
     expectedDisplay: string;
+    explanationEs: string;
+    explanationEn: string;
   } | null>(null);
+  const [checkingDrill, setCheckingDrill] = React.useState<boolean>(false);
   const [firstTryCorrectCount, setFirstTryCorrectCount] =
     React.useState<number>(0);
   const [firstAttemptSubmissions, setFirstAttemptSubmissions] = React.useState<
@@ -164,13 +166,13 @@ export function LearnWorkspace({
   );
 
   const recommendedUnit = React.useMemo(
-    () => getRecommendedNextUnit(completedSlugsSet, cefrLevel),
-    [completedSlugsSet, cefrLevel]
+    () => getRecommendedNextClientUnit(units, completedSlugsSet, cefrLevel),
+    [units, completedSlugsSet, cefrLevel]
   );
 
-  const activeUnit: FoundationUnit | null = React.useMemo(
-    () => FOUNDATION_UNITS.find((u) => u.slug === activeUnitSlug) ?? null,
-    [activeUnitSlug]
+  const activeUnit: ClientFoundationUnit | null = React.useMemo(
+    () => units.find((u) => u.slug === activeUnitSlug) ?? null,
+    [units, activeUnitSlug]
   );
 
   const activeVaultLesson: DynamicVaultMicroLesson | null = React.useMemo(
@@ -190,7 +192,7 @@ export function LearnWorkspace({
     setAttemptedCurrentDrill(false);
   }
 
-  function openUnit(unit: FoundationUnit) {
+  function openUnit(unit: ClientFoundationUnit) {
     setActiveVaultLessonId(null);
     setActiveUnitSlug(unit.slug);
     setStage("briefing");
@@ -239,7 +241,9 @@ export function LearnWorkspace({
     }
   }
 
-  function handleCheckCurrentDrill(drill: FoundationDrill) {
+  async function handleCheckCurrentDrill(
+    drill: ClientFoundationDrill | FoundationDrill
+  ) {
     const assembled =
       drill.type === "token_assembly"
         ? selectedTokenIndices.map((idx) => drill.availableTokens[idx] ?? "")
@@ -251,22 +255,61 @@ export function LearnWorkspace({
       filledText,
     };
 
-    const evaluation = evaluateFoundationDrill(drill, submissionPayload);
-
-    if (!attemptedCurrentDrill) {
-      setFirstAttemptSubmissions((prev) => ({
-        ...prev,
-        [drill.id]: submissionPayload,
-      }));
-      if (evaluation.passed) {
-        setFirstTryCorrectCount((prev) => prev + 1);
+    // Dynamic Vault micro-lessons are generated from the learner's own vault item
+    // and re-graded server-side in /api/srs/review on completion.
+    if ("explanationEs" in drill) {
+      const evaluation = evaluateFoundationDrill(drill, submissionPayload);
+      if (!attemptedCurrentDrill) {
+        if (evaluation.passed) {
+          setFirstTryCorrectCount((prev) => prev + 1);
+        }
       }
+      setAttemptedCurrentDrill(true);
+      setDrillChecked({
+        ...evaluation,
+        explanationEs: drill.explanationEs,
+        explanationEn: drill.explanationEn,
+      });
+      return;
     }
-    setAttemptedCurrentDrill(true);
-    setDrillChecked(evaluation);
+
+    if (!activeUnit) return;
+    setCheckingDrill(true);
+    try {
+      const response = await fetch("/api/learn/check-drill", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          unitSlug: activeUnit.slug,
+          drillId: drill.id,
+          submission: submissionPayload,
+        }),
+      });
+      if (!response.ok) return;
+      const evaluation = (await response.json()) as {
+        passed: boolean;
+        expectedDisplay: string;
+        explanationEs: string;
+        explanationEn: string;
+      };
+
+      if (!attemptedCurrentDrill) {
+        setFirstAttemptSubmissions((prev) => ({
+          ...prev,
+          [drill.id]: submissionPayload,
+        }));
+        if (evaluation.passed) {
+          setFirstTryCorrectCount((prev) => prev + 1);
+        }
+      }
+      setAttemptedCurrentDrill(true);
+      setDrillChecked(evaluation);
+    } finally {
+      setCheckingDrill(false);
+    }
   }
 
-  async function handleAdvanceAfterUnitDrill(unit: FoundationUnit) {
+  async function handleAdvanceAfterUnitDrill(unit: ClientFoundationUnit) {
     if (drillIdx < unit.drills.length - 1) {
       setDrillIdx((prev) => prev + 1);
       resetSingleDrillInputs();
@@ -353,7 +396,7 @@ export function LearnWorkspace({
   }
 
   function renderInteractiveDrillCard(
-    activeDrill: FoundationDrill,
+    activeDrill: ClientFoundationDrill | FoundationDrill,
     totalDrills: number,
     onBack: () => void,
     backLabel: string,
@@ -521,7 +564,7 @@ export function LearnWorkspace({
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && filledText.trim()) {
                       e.preventDefault();
-                      handleCheckCurrentDrill(activeDrill);
+                      void handleCheckCurrentDrill(activeDrill);
                     }
                   }}
                   className="h-8 w-52 font-mono text-xs"
@@ -549,8 +592,8 @@ export function LearnWorkspace({
               </p>
               <p className="leading-relaxed opacity-90">
                 {useSpanish
-                  ? activeDrill.explanationEs
-                  : activeDrill.explanationEn}
+                  ? drillChecked.explanationEs
+                  : drillChecked.explanationEn}
               </p>
             </div>
           )}
@@ -570,10 +613,17 @@ export function LearnWorkspace({
               <Button
                 type="button"
                 size="sm"
-                disabled={!canCheckDrill}
-                onClick={() => handleCheckCurrentDrill(activeDrill)}
+                disabled={!canCheckDrill || checkingDrill}
+                onClick={() => void handleCheckCurrentDrill(activeDrill)}
               >
-                Check Answer
+                {checkingDrill ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Checking...
+                  </>
+                ) : (
+                  "Check Answer"
+                )}
               </Button>
             )}
           </div>
@@ -1130,9 +1180,8 @@ export function LearnWorkspace({
   // VIEW C: CURRICULUM ROADMAP + PERSONALIZED VAULT REMEDIATION + ROLE LEXICON
   // ==========================================================================
   const completedCount = Object.keys(completionsMap).length;
-  const overallProgressPct = Math.round(
-    (completedCount / FOUNDATION_UNITS.length) * 100
-  );
+  const overallProgressPct =
+    units.length > 0 ? Math.round((completedCount / units.length) * 100) : 0;
 
   return (
     <div className="space-y-9">
@@ -1156,7 +1205,7 @@ export function LearnWorkspace({
           <div className="mb-1.5 flex items-center justify-between font-mono text-xs tabular-nums">
             <span className="text-muted-foreground">Units Completed</span>
             <span className="font-semibold text-foreground">
-              {completedCount}/{FOUNDATION_UNITS.length}
+              {completedCount}/{units.length}
             </span>
           </div>
           <Progress value={overallProgressPct} className="h-1.5" />
@@ -1260,7 +1309,7 @@ export function LearnWorkspace({
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold tracking-tight">
-            Core Engineering Curriculum (A1 → C1 • {FOUNDATION_UNITS.length}{" "}
+            Core Engineering Curriculum (A1 → C1 • {units.length}{" "}
             Units)
           </h2>
 
@@ -1268,8 +1317,8 @@ export function LearnWorkspace({
             {(["ALL", "A1", "A2", "B1", "B2", "C1"] as const).map((band) => {
               const count =
                 band === "ALL"
-                  ? FOUNDATION_UNITS.length
-                  : FOUNDATION_UNITS.filter((u) => u.cefrBand === band).length;
+                  ? units.length
+                  : units.filter((u) => u.cefrBand === band).length;
               const active = bandFilter === band;
               return (
                 <button
@@ -1291,7 +1340,7 @@ export function LearnWorkspace({
         </div>
 
         <div className="divide-y divide-border/45 rounded-xl border border-border/60 bg-card/35">
-          {FOUNDATION_UNITS.filter(
+          {units.filter(
             (u) => bandFilter === "ALL" || u.cefrBand === bandFilter
           ).map((unit) => {
             const record = completionsMap[unit.slug];
