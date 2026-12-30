@@ -15,6 +15,12 @@ import {
 } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { sanitizeNextPath } from "@/lib/auth/redirect";
+import {
+  AccountConsentFields,
+  accountConsentsComplete,
+} from "@/components/legal/account-consent-fields";
+import { parseLegalLocale, type LegalLocale } from "@/lib/legal/constants";
+import { LEGAL_CHECKBOX_COPY } from "@/lib/legal/copy";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -74,6 +80,11 @@ export function AuthForm({ mode, supabaseConfigured }: AuthFormProps) {
     React.useState<OAuthProviderId | null>(null);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [successNotice, setSuccessNotice] = React.useState<string | null>(null);
+  const [legalLocale, setLegalLocale] = React.useState<LegalLocale>(
+    parseLegalLocale(searchParams.get("lang") ?? undefined)
+  );
+  const [termsPrivacyAge, setTermsPrivacyAge] = React.useState(false);
+  const [usTransfer, setUsTransfer] = React.useState(false);
 
   const callbackError = searchParams.get("error");
   const callbackDescription = searchParams.get("error_description");
@@ -92,6 +103,8 @@ export function AuthForm({ mode, supabaseConfigured }: AuthFormProps) {
   );
 
   const isBusy = isEmailLoading || loadingProvider !== null;
+  const signupConsentsReady =
+    mode !== "signup" || accountConsentsComplete(termsPrivacyAge, usTransfer);
 
   async function handleEmailSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -102,6 +115,10 @@ export function AuthForm({ mode, supabaseConfigured }: AuthFormProps) {
       setErrorMessage(
         "Supabase is not configured yet. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in .env.local."
       );
+      return;
+    }
+
+    if (mode === "signup" && !signupConsentsReady) {
       return;
     }
 
@@ -131,6 +148,19 @@ export function AuthForm({ mode, supabaseConfigured }: AuthFormProps) {
         }
 
         if (data.session) {
+          const acceptRes = await fetch("/api/legal/accept", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              termsPrivacyAge: true,
+              usTransfer: true,
+            }),
+          });
+          if (!acceptRes.ok) {
+            router.push("/legal/accept?next=/onboarding");
+            router.refresh();
+            return;
+          }
           router.push("/onboarding");
           router.refresh();
           return;
@@ -172,6 +202,10 @@ export function AuthForm({ mode, supabaseConfigured }: AuthFormProps) {
       setErrorMessage(
         "Supabase is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local."
       );
+      return;
+    }
+
+    if (mode === "signup" && !signupConsentsReady) {
       return;
     }
 
@@ -264,45 +298,49 @@ export function AuthForm({ mode, supabaseConfigured }: AuthFormProps) {
             </div>
           )}
 
-          <div className="space-y-2.5">
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              disabled={isBusy}
-              onClick={() => void handleOAuthSignIn("google")}
-            >
-              {loadingProvider === "google" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <GoogleIcon />
-              )}
-              Continue with Google
-            </Button>
+          {mode === "login" && (
+            <>
+              <div className="space-y-2.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={isBusy}
+                  onClick={() => void handleOAuthSignIn("google")}
+                >
+                  {loadingProvider === "google" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <GoogleIcon />
+                  )}
+                  Continue with Google
+                </Button>
 
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              disabled={isBusy}
-              onClick={() => void handleOAuthSignIn("github")}
-            >
-              {loadingProvider === "github" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Github className="h-4 w-4" />
-              )}
-              Continue with GitHub
-            </Button>
-          </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={isBusy}
+                  onClick={() => void handleOAuthSignIn("github")}
+                >
+                  {loadingProvider === "github" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Github className="h-4 w-4" />
+                  )}
+                  Continue with GitHub
+                </Button>
+              </div>
 
-          <div className="relative flex items-center py-1">
-            <Separator className="flex-1" />
-            <span className="px-3 text-[11px] uppercase tracking-wider text-muted-foreground">
-              or with email
-            </span>
-            <Separator className="flex-1" />
-          </div>
+              <div className="relative flex items-center py-1">
+                <Separator className="flex-1" />
+                <span className="px-3 text-[11px] uppercase tracking-wider text-muted-foreground">
+                  or with email
+                </span>
+                <Separator className="flex-1" />
+              </div>
+            </>
+          )}
 
           <form onSubmit={handleEmailSubmit} className="space-y-3.5">
             {mode === "signup" && (
@@ -361,14 +399,96 @@ export function AuthForm({ mode, supabaseConfigured }: AuthFormProps) {
               </div>
             </div>
 
-            <Button type="submit" className="w-full" disabled={isBusy}>
+            {mode === "signup" && (
+              <div className="space-y-2 rounded-lg border border-border/70 bg-background/40 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-zinc-100">
+                    {legalLocale === "es"
+                      ? "Aceptación legal"
+                      : "Legal acceptance"}
+                  </p>
+                  <button
+                    type="button"
+                    className="text-xs text-zinc-200 hover:text-white"
+                    onClick={() =>
+                      setLegalLocale((current) =>
+                        current === "es" ? "en" : "es"
+                      )
+                    }
+                  >
+                    {legalLocale === "es" ? "English" : "Español"}
+                  </button>
+                </div>
+                <AccountConsentFields
+                  locale={legalLocale}
+                  termsPrivacyAge={termsPrivacyAge}
+                  usTransfer={usTransfer}
+                  onTermsPrivacyAgeChange={setTermsPrivacyAge}
+                  onUsTransferChange={setUsTransfer}
+                  disabled={isBusy}
+                />
+                {!signupConsentsReady && (
+                  <p className="text-sm text-zinc-200">
+                    {LEGAL_CHECKBOX_COPY[legalLocale].checkBothBoxes}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {mode === "signup" && (
+              <div className="space-y-2.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={isBusy || !signupConsentsReady}
+                  onClick={() => void handleOAuthSignIn("google")}
+                >
+                  {loadingProvider === "google" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <GoogleIcon />
+                  )}
+                  Continue with Google
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={isBusy || !signupConsentsReady}
+                  onClick={() => void handleOAuthSignIn("github")}
+                >
+                  {loadingProvider === "github" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Github className="h-4 w-4" />
+                  )}
+                  Continue with GitHub
+                </Button>
+              </div>
+            )}
+
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={isBusy || !signupConsentsReady}
+            >
               {isEmailLoading && <Loader2 className="h-4 w-4 animate-spin" />}
               {mode === "login" ? "Sign In" : "Create Account & Calibrate"}
             </Button>
           </form>
         </CardContent>
 
-        <CardFooter className="justify-center border-t border-border/60 pt-4 text-xs text-muted-foreground">
+        <CardFooter className="flex-col gap-3 border-t border-border/60 pt-4 text-xs text-muted-foreground">
+          <div className="flex items-center gap-3">
+            <Link href="/privacy" className="hover:text-foreground">
+              Privacidad
+            </Link>
+            <Link href="/terms" className="hover:text-foreground">
+              Términos
+            </Link>
+          </div>
           {mode === "login" ? (
             <span>
               New to DevSpeak?{" "}

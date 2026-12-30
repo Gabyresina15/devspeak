@@ -299,6 +299,18 @@ export default async function LandingPage() {
               GitHub
             </a>
             <Link
+              href="/privacy"
+              className="transition-colors hover:text-foreground"
+            >
+              Privacidad
+            </Link>
+            <Link
+              href="/terms"
+              className="transition-colors hover:text-foreground"
+            >
+              Términos
+            </Link>
+            <Link
               href="/api/health"
               className="font-mono text-[11px] transition-colors hover:text-foreground"
             >

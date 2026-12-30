@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { formatDbError } from "@/lib/api/db-error";
+import { recordOrgAdminAcceptance } from "@/lib/legal/acceptance";
 
 const CreateOrgSchema = z.object({
   name: z
@@ -11,6 +12,7 @@ const CreateOrgSchema = z.object({
     .min(2, "Company or team name must be at least 2 characters.")
     .max(80, "Keep team name under 80 characters."),
   seatLimit: z.number().int().min(2).max(50).optional().default(15),
+  orgAdminAccepted: z.literal(true),
 });
 
 export async function POST(request: Request) {
@@ -42,8 +44,15 @@ export async function POST(request: Request) {
 
   const parsed = CreateOrgSchema.safeParse(body);
   if (!parsed.success) {
+    const missingOrgConsent = parsed.error.issues.some(
+      (issue) => issue.path[0] === "orgAdminAccepted"
+    );
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid team details." },
+      {
+        error: missingOrgConsent
+          ? "You must confirm organizational authority before creating a pilot."
+          : (parsed.error.issues[0]?.message ?? "Invalid team details."),
+      },
       { status: 400 }
     );
   }
@@ -61,5 +70,26 @@ export async function POST(request: Request) {
   }
 
   const org = Array.isArray(rows) ? rows[0] : undefined;
-  return NextResponse.json({ organization: org ?? null });
+  if (!org?.out_id) {
+    return NextResponse.json(
+      { error: "Could not create team workspace." },
+      { status: 500 }
+    );
+  }
+
+  try {
+    await recordOrgAdminAcceptance(user.id, org.out_id);
+  } catch (acceptError) {
+    return NextResponse.json(
+      {
+        error:
+          acceptError instanceof Error
+            ? acceptError.message
+            : "Could not record the organization acceptance.",
+      },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json({ organization: org });
 }

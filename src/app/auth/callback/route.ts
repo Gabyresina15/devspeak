@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { sanitizeNextPath } from "@/lib/auth/redirect";
+import { userHasCurrentAccountAcceptances } from "@/lib/legal/acceptance-query";
+import { LEGAL_ACCEPT_PATH } from "@/lib/legal/constants";
 
 function loginError(
   request: NextRequest,
@@ -65,6 +67,13 @@ export async function GET(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (user) {
+    const accepted = await userHasCurrentAccountAcceptances(supabase, user.id);
+    if (!accepted) {
+      const acceptUrl = new URL(LEGAL_ACCEPT_PATH, request.url);
+      acceptUrl.searchParams.set("next", safeNext);
+      return NextResponse.redirect(acceptUrl);
+    }
+
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
       .select("onboarding_completed")

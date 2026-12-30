@@ -26,9 +26,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { LEGAL_CHECKBOX_COPY } from "@/lib/legal/copy";
 
-function DeleteAccountSection() {
+function DeleteAccountSection({ spanishSupport }: { spanishSupport: boolean }) {
   const router = useRouter();
+  const copy = spanishSupport ? LEGAL_CHECKBOX_COPY.es : LEGAL_CHECKBOX_COPY.en;
   const [open, setOpen] = React.useState(false);
   const [confirmText, setConfirmText] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -58,12 +60,20 @@ function DeleteAccountSection() {
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-red-500/25 bg-red-500/[0.04] p-4">
+    <div
+      id="delete-account"
+      className="space-y-3 rounded-xl border border-red-500/25 bg-red-500/[0.04] p-4"
+    >
       <div>
         <p className="text-sm font-medium text-red-200">Delete account &amp; data</p>
         <p className="mt-0.5 text-xs text-muted-foreground">
           Permanently removes your profile, sessions, Error Vault, chunks and
           feedback. This cannot be undone.
+        </p>
+        <p className="mt-2 text-sm text-zinc-100">
+          <a href="#delete-account" className="underline-offset-2 hover:underline">
+            {copy.withdrawTransfer}
+          </a>
         </p>
       </div>
       {!open ? (
@@ -236,6 +246,14 @@ export function SettingsForm({
         <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
           Adjust your developer track, Spanish scaffolding behavior, TTS voice
           pacing, or run a fresh CEFR progress assessment.
+        </p>
+        <p className="mt-2 flex flex-wrap gap-3 text-xs text-muted-foreground">
+          <Link href="/privacy" className="hover:text-foreground">
+            Política de Privacidad
+          </Link>
+          <Link href="/terms" className="hover:text-foreground">
+            Términos y Condiciones
+          </Link>
         </p>
       </div>
 
@@ -463,7 +481,7 @@ export function SettingsForm({
         </Card>
       </form>
 
-      <DeleteAccountSection />
+      <DeleteAccountSection spanishSupport={spanishSupport} />
     </div>
   );
 }

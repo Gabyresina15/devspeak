@@ -249,7 +249,43 @@ await assertPermissionDenied42501(
   { allowRpcHidden: true }
 );
 
-// 12. Positive control: legitimate user preference update still works
+// 12. SEC-08: Direct INSERT into legal_acceptances (forge consent / timestamp / version)
+await assertPermissionDenied42501(
+  "SEC-08a: INSERT forged legal_acceptances",
+  () =>
+    supabase.from("legal_acceptances").insert({
+      user_id: uid,
+      consent_type: "terms",
+      document_version: "1999-01-01",
+      accepted_at: "1999-01-01T00:00:00.000Z",
+    })
+);
+
+// 13. SEC-08: Direct UPDATE of legal_acceptances
+await assertPermissionDenied42501(
+  "SEC-08b: UPDATE legal_acceptances.document_version",
+  () =>
+    supabase
+      .from("legal_acceptances")
+      .update({ document_version: "1999-01-01" })
+      .eq("user_id", uid)
+);
+
+// 14. SEC-08: Direct DELETE of legal_acceptances
+await assertPermissionDenied42501(
+  "SEC-08c: DELETE legal_acceptances",
+  () => supabase.from("legal_acceptances").delete().eq("user_id", uid)
+);
+
+// 15. Positive control: user can SELECT own legal_acceptances (may be empty)
+await assertAllowed("SEC-08d: SELECT own legal_acceptances", () =>
+  supabase
+    .from("legal_acceptances")
+    .select("id, consent_type, document_version, accepted_at")
+    .eq("user_id", uid)
+);
+
+// 16. Positive control: legitimate user preference update still works
 const { data: currentProfile } = await supabase
   .from("profiles")
   .select("weekly_xp_goal")
@@ -273,4 +309,4 @@ if (failed.length > 0) {
   process.exit(1);
 }
 
-console.log("\nALL 12 STRICT RLS & METRICS INTEGRITY CHECKS PASSED.");
+console.log("\nALL STRICT RLS, METRICS & LEGAL ACCEPTANCE INTEGRITY CHECKS PASSED.");

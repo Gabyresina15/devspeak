@@ -35,6 +35,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { CopyPhraseButton } from "@/components/ui/copy-phrase-button";
 import { SecretSafetyNotice } from "@/components/security/secret-safety-notice";
+import { WorkContextPasteNotice } from "@/components/security/work-context-paste-notice";
 import { TtsPlayButton } from "@/components/speech/tts-play-button";
 import { VoiceInputButton } from "@/components/speech/voice-input-button";
 import {
@@ -575,6 +576,7 @@ export function SimulatorWorkspace({
               className="font-mono text-xs"
             />
 
+            <WorkContextPasteNotice spanishSupport={spanishSupport} />
             <SecretSafetyNotice showSpanish={spanishSupport} />
           </div>
         )}

@@ -597,6 +597,46 @@ export type Database = {
         };
         Relationships: [];
       };
+      legal_acceptances: {
+        Row: {
+          id: string;
+          user_id: string;
+          consent_type:
+            | "terms"
+            | "privacy"
+            | "age_18"
+            | "us_transfer"
+            | "org_admin";
+          document_version: string;
+          org_id: string | null;
+          accepted_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          consent_type:
+            | "terms"
+            | "privacy"
+            | "age_18"
+            | "us_transfer"
+            | "org_admin";
+          document_version: string;
+          org_id?: string | null;
+          accepted_at?: string;
+        };
+        Update: {
+          consent_type?:
+            | "terms"
+            | "privacy"
+            | "age_18"
+            | "us_transfer"
+            | "org_admin";
+          document_version?: string;
+          org_id?: string | null;
+          accepted_at?: string;
+        };
+        Relationships: [];
+      };
       organization_members: {
         Row: {
           organization_id: string;

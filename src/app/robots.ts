@@ -19,7 +19,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/login", "/signup", "/verify/"],
+        allow: ["/", "/login", "/signup", "/privacy", "/terms", "/verify/"],
         disallow: [
           "/api/",
           "/auth/",
@@ -37,6 +37,7 @@ export default function robots(): MetadataRoute.Robots {
           "/founder",
           "/profile",
           "/settings",
+          "/legal/",
         ],
       },
     ],

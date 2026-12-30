@@ -2,16 +2,12 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/types/database";
 import { getSupabaseEnv } from "@/lib/supabase/env";
-
-const PUBLIC_PATHS = new Set([
-  "/",
-  "/login",
-  "/signup",
-  "/auth/callback",
-  "/robots.txt",
-  "/sitemap.xml",
-  "/manifest.webmanifest",
-]);
+import { LEGAL_ACCEPT_PATH } from "@/lib/legal/constants";
+import { userHasCurrentAccountAcceptances } from "@/lib/legal/acceptance-query";
+import {
+  isAcceptanceExemptPath,
+  isPublicPath,
+} from "@/lib/legal/paths";
 
 export async function updateSupabaseSession(request: NextRequest) {
   const { url, anonKey, isConfigured } = getSupabaseEnv();
@@ -47,21 +43,61 @@ export async function updateSupabaseSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const isPublicPath =
-    PUBLIC_PATHS.has(pathname) || pathname.startsWith("/verify/");
   const isApiPath = pathname.startsWith("/api/");
+  const isVerifyPath = pathname.startsWith("/verify/");
+  const isManifestPath = pathname === "/manifest.webmanifest";
 
-  if (!user && !isPublicPath && !isApiPath) {
+  if (
+    !user &&
+    !isPublicPath(pathname) &&
+    !isVerifyPath &&
+    !isManifestPath &&
+    !isApiPath
+  ) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(loginUrl);
   }
 
-  if (user && (pathname === "/login" || pathname === "/signup")) {
-    const dashboardUrl = request.nextUrl.clone();
-    dashboardUrl.pathname = "/dashboard";
-    return NextResponse.redirect(dashboardUrl);
+  if (user) {
+    const accepted = await userHasCurrentAccountAcceptances(supabase, user.id);
+
+    if (
+      accepted &&
+      (pathname === "/login" ||
+        pathname === "/signup" ||
+        pathname === LEGAL_ACCEPT_PATH)
+    ) {
+      const dashboardUrl = request.nextUrl.clone();
+      dashboardUrl.pathname = "/dashboard";
+      dashboardUrl.search = "";
+      return NextResponse.redirect(dashboardUrl);
+    }
+
+    if (!accepted && (pathname === "/login" || pathname === "/signup")) {
+      const acceptUrl = request.nextUrl.clone();
+      acceptUrl.pathname = LEGAL_ACCEPT_PATH;
+      acceptUrl.search = "";
+      return NextResponse.redirect(acceptUrl);
+    }
+
+    if (!accepted && !isAcceptanceExemptPath(pathname)) {
+      if (isApiPath) {
+        return NextResponse.json(
+          {
+            error:
+              "Legal acceptance is required before using this account.",
+          },
+          { status: 403 }
+        );
+      }
+
+      const acceptUrl = request.nextUrl.clone();
+      acceptUrl.pathname = LEGAL_ACCEPT_PATH;
+      acceptUrl.searchParams.set("next", pathname);
+      return NextResponse.redirect(acceptUrl);
+    }
   }
 
   return supabaseResponse;

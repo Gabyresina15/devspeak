@@ -64,17 +64,30 @@ export function TeamWorkspace({
   const [showCreateForm, setShowCreateForm] = React.useState(
     memberships.length === 0
   );
+  const [orgAdminAccepted, setOrgAdminAccepted] = React.useState(false);
 
   async function handleCreateOrg(e: React.FormEvent) {
     e.preventDefault();
     if (orgName.trim().length < 2) return;
+    if (!orgAdminAccepted) {
+      setErrorMsg(
+        es
+          ? "Tenés que confirmar las facultades de la organización antes de crear el piloto."
+          : "You must confirm organizational authority before creating the pilot."
+      );
+      return;
+    }
     setErrorMsg(null);
     setBusyAction("create");
     try {
       const res = await fetch("/api/team/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: orgName.trim(), seatLimit }),
+        body: JSON.stringify({
+          name: orgName.trim(),
+          seatLimit,
+          orgAdminAccepted: true,
+        }),
       });
       const payload = (await res.json()) as {
         organization?: { out_id?: string };
@@ -85,6 +98,7 @@ export function TeamWorkspace({
         return;
       }
       setOrgName("");
+      setOrgAdminAccepted(false);
       setShowCreateForm(false);
       const createdId = payload.organization?.out_id;
       if (createdId) {
@@ -324,10 +338,56 @@ export function TeamWorkspace({
               </div>
             </div>
 
+            <label className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-border"
+                checked={orgAdminAccepted}
+                onChange={(event) => setOrgAdminAccepted(event.target.checked)}
+              />
+              <span>
+                {es ? (
+                  <>
+                    Declaro que tengo facultades para aceptar los{" "}
+                    <a
+                      href="/terms"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-primary hover:underline"
+                    >
+                      Términos y Condiciones
+                    </a>{" "}
+                    en nombre de mi organización y que informaré a los
+                    participantes del piloto que la organización verá su nombre
+                    visible y sus puntajes agregados.
+                  </>
+                ) : (
+                  <>
+                    I confirm that I am authorized to accept the{" "}
+                    <a
+                      href="/terms?lang=en"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-primary hover:underline"
+                    >
+                      Terms and Conditions
+                    </a>{" "}
+                    on behalf of my organization, and that I will inform pilot
+                    participants that the organization will see their display
+                    name and aggregated scores.
+                  </>
+                )}
+              </span>
+            </label>
+
             <Button
               type="submit"
               size="sm"
-              disabled={busyAction !== null || orgName.trim().length < 2}
+              disabled={
+                busyAction !== null ||
+                orgName.trim().length < 2 ||
+                !orgAdminAccepted
+              }
             >
               {busyAction === "create" && (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

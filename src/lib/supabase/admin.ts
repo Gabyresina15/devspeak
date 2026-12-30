@@ -28,6 +28,7 @@ export function isSupabaseAdminConfigured(): boolean {
  *    - `profiles` CEFR calibration (`cefr_level`, `cefr_level_source`, `onboarding_completed`)
  *    - `cefr_assessments`, `practice_sessions`, `session_turns`, `lesson_completions`
  *    - `record_cefr_exam_attempt_server`, `record_lesson_completion_server`
+ *    - `legal_acceptances` inserts after the authenticated user submits the required consents
  * 3. NEVER use it for general reads — all reads must go through the user JWT
  *    client so PostgreSQL FORCE ROW LEVEL SECURITY protects every query.
  * 4. Because `service_role` bypasses RLS, EVERY single query executed via this
