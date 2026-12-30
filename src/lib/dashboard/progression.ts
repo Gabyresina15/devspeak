@@ -251,3 +251,158 @@ export function calculateCefrReadiness(params: {
     recommendationMessage,
   };
 }
+
+// ============================================================================
+// BJ Fogg Tiny Habits: 2-Minute Minimum Viable Day (Anti-Burnout Rescue Mode)
+// ============================================================================
+
+export interface MinimumViableRescuePlan {
+  practicedToday: boolean;
+  estimatedMinutes: 2;
+  title: string;
+  rationale: string;
+  href: string;
+  ctaLabel: string;
+}
+
+export function buildMinimumViableRescuePlan(params: {
+  practicedToday: boolean;
+  dueSrsCount: number;
+}): MinimumViableRescuePlan {
+  if (params.practicedToday) {
+    return {
+      practicedToday: true,
+      estimatedMinutes: 2,
+      title: "Today's Habit Anchor Secured",
+      rationale:
+        "Your daily streak is already locked in today—zero pressure if work runs late.",
+      href: "/vault",
+      ctaLabel: "Optional Quick Review",
+    };
+  }
+
+  if (params.dueSrsCount > 0) {
+    return {
+      practicedToday: false,
+      estimatedMinutes: 2,
+      title: "2-Minute Rescue: Review 1–2 Overdue Patterns",
+      rationale:
+        "Exhausted after work? Clearing even 1 active FSRS recall card protects your streak without burning your Weekly Streak Freeze.",
+      href: "/vault",
+      ctaLabel: "Run 2-Min SRS Rescue",
+    };
+  }
+
+  return {
+    practicedToday: false,
+    estimatedMinutes: 2,
+    title: "2-Minute Rescue: 15s Guided Shadowing Warm-Up",
+    rationale:
+      "Short on energy? One 15-second spoken shadowing match keeps your neural habit loop alive without using your Streak Freeze.",
+    href: "/speaking",
+    ctaLabel: "Run 2-Min Shadowing",
+  };
+}
+
+// ============================================================================
+// Council of Europe CEFR Real-World Engineering Can-Do Competency Matrix
+// ============================================================================
+
+export interface EngineeringCanDoItem {
+  id: string;
+  cefrBand: CefrLevel;
+  title: string;
+  evidenceSummary: string;
+  unlocked: boolean;
+  practiceHref: string;
+}
+
+export function evaluateCefrCanDoCompetencies(params: {
+  completedLearnSlugs: ReadonlySet<string>;
+  approvedListeningCount: number;
+  completedStandupOrRoleplayCount: number;
+  completedAsyncCount: number;
+  completedSpeakingCount: number;
+  masteredOrCleanFalseFriendsCount: number;
+  highestRoleplayAvgScore: number;
+}): EngineeringCanDoItem[] {
+  return [
+    {
+      id: "cando_a1_standup",
+      cefrBand: "A1",
+      title: "Report daily standup tasks & blockers clearly in Past/Present",
+      evidenceSummary:
+        params.completedLearnSlugs.has("a1-u2-standup-past") ||
+        params.completedStandupOrRoleplayCount >= 1
+          ? "Verified via Standup roleplay or Past Simple foundation unit"
+          : "Complete Unit 2 (/learn) or 1 Daily Standup (/simulator)",
+      unlocked:
+        params.completedLearnSlugs.has("a1-u2-standup-past") ||
+        params.completedStandupOrRoleplayCount >= 1,
+      practiceHref: "/simulator",
+    },
+    {
+      id: "cando_a2_blind_call",
+      cefrBand: "A2",
+      title: "Decode spoken standup & QA bug-repro calls without subtitles",
+      evidenceSummary:
+        params.approvedListeningCount >= 2
+          ? `Verified across ${params.approvedListeningCount} blind listening calls (≥ 75%)`
+          : `${params.approvedListeningCount}/2 blind engineering calls passed in /listening`,
+      unlocked: params.approvedListeningCount >= 2,
+      practiceHref: "/listening",
+    },
+    {
+      id: "cando_b1_async_pr",
+      cefrBand: "B1",
+      title: "Write structured Slack updates, PR descriptions & bug tickets",
+      evidenceSummary:
+        params.completedAsyncCount >= 2
+          ? `Verified across ${params.completedAsyncCount} evaluated async drafts`
+          : `${params.completedAsyncCount}/2 async drafts evaluated in /async-lab`,
+      unlocked: params.completedAsyncCount >= 2,
+      practiceHref: "/async-lab",
+    },
+    {
+      id: "cando_b1_false_friends",
+      cefrBand: "B1",
+      title: "Eliminate Hispanic false friends & literal interference in output",
+      evidenceSummary:
+        params.masteredOrCleanFalseFriendsCount >= 1 ||
+        params.completedLearnSlugs.has("a2-u6-false-friends")
+          ? "Verified via False-Friend Vault mastery or Unit 6 completion"
+          : "Master 1 false-friend pattern in /vault or complete Unit 6",
+      unlocked:
+        params.masteredOrCleanFalseFriendsCount >= 1 ||
+        params.completedLearnSlugs.has("a2-u6-false-friends"),
+      practiceHref: "/vault",
+    },
+    {
+      id: "cando_b2_spoken_delivery",
+      cefrBand: "B2",
+      title: "Deliver spontaneous 60s spoken technical walkthroughs smoothly",
+      evidenceSummary:
+        params.completedSpeakingCount >= 2
+          ? `Verified across ${params.completedSpeakingCount} timed oral drills`
+          : `${params.completedSpeakingCount}/2 timed 60s drills completed in /speaking`,
+      unlocked: params.completedSpeakingCount >= 2,
+      practiceHref: "/speaking",
+    },
+    {
+      id: "cando_c1_diplomatic_tradeoffs",
+      cefrBand: "C1",
+      title: "Negotiate architectural trade-offs & push back with executive BLUF",
+      evidenceSummary:
+        (params.completedStandupOrRoleplayCount >= 3 &&
+          params.highestRoleplayAvgScore >= 78) ||
+        params.completedLearnSlugs.has("c1-u16-executive-rfc-bluf")
+          ? "Verified via high-scoring simulations (≥ 78) or C1 Executive BLUF unit"
+          : "Complete Unit 16 (/learn) or 3+ simulations with avg score ≥ 78",
+      unlocked:
+        (params.completedStandupOrRoleplayCount >= 3 &&
+          params.highestRoleplayAvgScore >= 78) ||
+        params.completedLearnSlugs.has("c1-u16-executive-rfc-bluf"),
+      practiceHref: "/learn",
+    },
+  ];
+}

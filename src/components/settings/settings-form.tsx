@@ -127,9 +127,29 @@ interface SettingsFormProps {
   initialSpanishSupport: boolean;
   initialTtsSpeed: number;
   initialWeeklyXpGoal: number;
+  initialStudyTriggerIf?: string;
+  initialStudyTriggerThen?: string;
   cefrLevel: CefrLevel;
   email: string;
 }
+
+const IF_THEN_PRESETS = [
+  {
+    label: "Morning Coffee Anchor",
+    ifPart: "After I pour my morning coffee before opening Slack",
+    thenPart: "I run my 10-minute DevSpeak mission (or 2-min rescue)",
+  },
+  {
+    label: "Pre-Standup Warmup",
+    ifPart: "15 minutes before our daily engineering standup",
+    thenPart: "I complete 1 SRS review + 15s spoken shadowing",
+  },
+  {
+    label: "End-of-Day Git Push",
+    ifPart: "Right after pushing my final PR/commit of the workday",
+    thenPart: "I practice 1 async or simulator scenario for 5 minutes",
+  },
+] as const;
 
 const TTS_SPEED_OPTIONS = [0.75, 0.85, 1.0, 1.1, 1.2] as const;
 const WEEKLY_XP_PRESETS = [
@@ -145,6 +165,8 @@ export function SettingsForm({
   initialSpanishSupport,
   initialTtsSpeed,
   initialWeeklyXpGoal,
+  initialStudyTriggerIf = "",
+  initialStudyTriggerThen = "",
   cefrLevel,
   email,
 }: SettingsFormProps) {
@@ -157,6 +179,12 @@ export function SettingsForm({
   const [ttsSpeed, setTtsSpeed] = React.useState<number>(initialTtsSpeed);
   const [weeklyXpGoal, setWeeklyXpGoal] =
     React.useState<number>(initialWeeklyXpGoal);
+  const [studyTriggerIf, setStudyTriggerIf] = React.useState<string>(
+    initialStudyTriggerIf
+  );
+  const [studyTriggerThen, setStudyTriggerThen] = React.useState<string>(
+    initialStudyTriggerThen
+  );
   const [saving, setSaving] = React.useState(false);
   const [savedNotice, setSavedNotice] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
@@ -177,6 +205,8 @@ export function SettingsForm({
           spanishSupportEnabled: spanishSupport,
           ttsSpeed,
           weeklyXpGoal,
+          studyTriggerIf: studyTriggerIf.trim() || null,
+          studyTriggerThen: studyTriggerThen.trim() || null,
         }),
       });
 
@@ -360,6 +390,62 @@ export function SettingsForm({
                     </button>
                   );
                 })}
+              </div>
+            </div>
+
+            {/* Gollwitzer Implementation Intentions (If -> Then Habit Trigger) */}
+            <div className="space-y-3 rounded-lg border border-border/70 bg-background/45 p-4">
+              <div>
+                <p className="text-sm font-medium">
+                  If → Then Habit Trigger (Implementation Intention)
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Behavioral studies (Gollwitzer, d=0.65) show anchoring study to
+                  an existing daily cue more than doubles weekly consistency.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {IF_THEN_PRESETS.map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => {
+                      setStudyTriggerIf(p.ifPart);
+                      setStudyTriggerThen(p.thenPart);
+                    }}
+                    className="rounded border border-border/70 bg-card/60 px-2 py-1 font-mono text-[10px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+                  >
+                    + {p.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="triggerIf" className="text-xs">
+                    IF / AFTER (Daily Cue)
+                  </Label>
+                  <Input
+                    id="triggerIf"
+                    maxLength={160}
+                    placeholder="e.g. After my 9:00 AM coffee before Slack..."
+                    value={studyTriggerIf}
+                    onChange={(e) => setStudyTriggerIf(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="triggerThen" className="text-xs">
+                    THEN I WILL (Action)
+                  </Label>
+                  <Input
+                    id="triggerThen"
+                    maxLength={160}
+                    placeholder="e.g. Run 10-min mission (or 2-min rescue)"
+                    value={studyTriggerThen}
+                    onChange={(e) => setStudyTriggerThen(e.target.value)}
+                  />
+                </div>
               </div>
             </div>
           </CardContent>

@@ -21,6 +21,7 @@ import type { AsyncWritingTemplate } from "@/lib/async-lab/templates";
 import type { EngagementRewardSummary } from "@/lib/engagement/service";
 import { ERROR_CATEGORY_LABELS } from "@/lib/validations/domain";
 import { ProgressiveHintLadder } from "@/components/pedagogy/progressive-hint-ladder";
+import { ActiveSelfRepairCard } from "@/components/pedagogy/active-self-repair-card";
 import { WorkChunksPanel } from "@/components/pedagogy/work-chunks-panel";
 import { RewardToast } from "@/components/pedagogy/reward-toast";
 import { Button } from "@/components/ui/button";
@@ -71,6 +72,7 @@ export function AsyncWorkspace({
   const [latestReward, setLatestReward] =
     React.useState<EngagementRewardSummary | null>(null);
   const [copiedTier, setCopiedTier] = React.useState<"a" | "b" | null>(null);
+  const [repairMasked, setRepairMasked] = React.useState(false);
 
   const activeTemplate = React.useMemo(
     () => templates.find((t) => t.id === selectedId) ?? templates[0],
@@ -137,6 +139,7 @@ export function AsyncWorkspace({
       }
 
       setFeedback(payload.feedback);
+      setRepairMasked(false);
       setSavedErrors(payload.savedErrors ?? []);
       setLatestReward(payload.reward ?? null);
       setFallbackNotice(payload.fallbackNotice ?? null);
@@ -406,7 +409,11 @@ export function AsyncWorkspace({
                   Copy
                 </Button>
               </div>
-              <pre className="whitespace-pre-wrap rounded-xl border border-border/60 bg-zinc-950/60 p-4 font-mono text-xs leading-relaxed text-foreground sm:text-sm">
+              <pre
+                className={`whitespace-pre-wrap rounded-xl border border-border/60 bg-zinc-950/60 p-4 font-mono text-xs leading-relaxed text-foreground transition-all sm:text-sm ${
+                  repairMasked ? "select-none blur-md" : ""
+                }`}
+              >
                 {feedback.minimalGrammarCorrection}
               </pre>
             </TabsContent>
@@ -430,7 +437,11 @@ export function AsyncWorkspace({
                   Copy
                 </Button>
               </div>
-              <pre className="whitespace-pre-wrap rounded-xl border border-emerald-500/25 bg-emerald-500/[0.04] p-4 font-mono text-xs leading-relaxed text-emerald-100 sm:text-sm">
+              <pre
+                className={`whitespace-pre-wrap rounded-xl border border-emerald-500/25 bg-emerald-500/[0.04] p-4 font-mono text-xs leading-relaxed text-emerald-100 transition-all sm:text-sm ${
+                  repairMasked ? "select-none blur-md" : ""
+                }`}
+              >
                 {feedback.seniorGlobalRewrite}
               </pre>
             </TabsContent>
@@ -454,6 +465,14 @@ export function AsyncWorkspace({
               ))}
             </TabsContent>
           </Tabs>
+
+          <ActiveSelfRepairCard
+            key={feedback.seniorGlobalRewrite}
+            targetRewrite={feedback.seniorGlobalRewrite}
+            originalDraft={currentDraft}
+            spanishSupport={spanishSupport}
+            onMaskChange={setRepairMasked}
+          />
 
           <WorkChunksPanel
             chunks={feedback.workChunks}

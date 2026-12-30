@@ -2549,3 +2549,44 @@ export function getRecommendedNextUnit(
 
   return FOUNDATION_UNITS.find((u) => !completedSlugs.has(u.slug)) ?? null;
 }
+
+export interface UnitPretestChallenge {
+  questionEs: string;
+  questionEn: string;
+  options: readonly [string, string];
+  correctIndex: 0 | 1;
+  primeMessagePassEs: string;
+  primeMessagePassEn: string;
+  primeMessageFailEs: string;
+  primeMessageFailEn: string;
+}
+
+/**
+ * Generates a 10-second Pretest ("Productive Failure / Forward-Testing Effect",
+ * Roediger & Kapur) BEFORE revealing the explicit rule in Stage 1.
+ */
+export function buildUnitPretestChallenge(
+  unit: FoundationUnit
+): UnitPretestChallenge {
+  const naturalFirst = unit.unitNumber % 2 === 0;
+  const options: readonly [string, string] = naturalFirst
+    ? [unit.teach.hispanicTrap.naturalEn, unit.teach.hispanicTrap.wrongEn]
+    : [unit.teach.hispanicTrap.wrongEn, unit.teach.hispanicTrap.naturalEn];
+
+  return {
+    questionEs:
+      "Micro-Pretest (10s antes de ver la regla): ¿Cuál de estas dos frases suena natural y correcta en un equipo internacional?",
+    questionEn:
+      "10-Second Pretest (guess BEFORE reading the rule to prime memory): Which phrasing is natural and accurate in a global team?",
+    options,
+    correctIndex: naturalFirst ? 0 : 1,
+    primeMessagePassEs:
+      "¡Intuición afilada! Ahora confirmá abajo la regla exacta para poder aplicarla bajo presión.",
+    primeMessagePassEn:
+      "Sharp intuition! Confirm the structural rule below so you can deploy it automatically under pressure.",
+    primeMessageFailEs:
+      "¡Excelente que haya saltado ahora! Fallar el pretest activa atención selectiva (Productive Failure): mirá abajo exactamente por qué era una trampa.",
+    primeMessageFailEn:
+      "Productive Failure activated! Guessing the trap first primes your brain to encode the rule below 2x deeper.",
+  };
+}

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import {
   Award,
   Bookmark,
+  CheckCircle2,
   Compass,
   Flame,
   Lock,
@@ -12,6 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { evaluateCefrCanDoCompetencies } from "@/lib/dashboard/progression";
 import {
   CEFR_LEVEL_META,
   DEV_ROLE_OPTIONS,
@@ -74,6 +76,7 @@ export default async function ProfilePage() {
     assessmentsRes,
     milestonesRes,
     chunksRes,
+    lessonsRes,
   ] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).single(),
     supabase
@@ -98,6 +101,10 @@ export default async function ProfilePage() {
       .select("*")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("lesson_completions")
+      .select("unit_slug, drill_score")
+      .eq("user_id", user.id),
   ]);
 
   const profile = profileRes.data;
@@ -115,6 +122,15 @@ export default async function ProfilePage() {
   const assessments = assessmentsRes.data ?? [];
   const unlockedMilestones = milestonesRes.error ? [] : milestonesRes.data ?? [];
   const savedChunks = chunksRes.error ? [] : chunksRes.data ?? [];
+  const lessonRows = lessonsRes.error ? [] : lessonsRes.data ?? [];
+  const completedLearnSlugs = new Set(
+    lessonRows
+      .filter((r) => !r.unit_slug.startsWith("listen:"))
+      .map((r) => r.unit_slug)
+  );
+  const approvedListeningCount = lessonRows.filter(
+    (r) => r.unit_slug.startsWith("listen:") && r.drill_score >= 75
+  ).length;
 
   const unlockedMap = new Map(
     unlockedMilestones.map((m) => [m.badge_key, m.unlocked_at])
@@ -139,6 +155,18 @@ export default async function ProfilePage() {
   );
 
   const masteredVaultCount = vaultItems.filter((i) => i.is_mastered).length;
+  const masteredFalseFriendsCount = vaultItems.filter(
+    (i) => i.category === "false_friend" && (i.is_mastered || i.repetitions >= 2)
+  ).length;
+  const canDoMatrix = evaluateCefrCanDoCompetencies({
+    completedLearnSlugs,
+    approvedListeningCount,
+    completedStandupOrRoleplayCount: roleplaySessions.length,
+    completedAsyncCount: asyncSessions.length,
+    completedSpeakingCount: speakingSessions.length,
+    masteredOrCleanFalseFriendsCount: masteredFalseFriendsCount,
+    highestRoleplayAvgScore: computeAverageScore(roleplaySessions),
+  });
   const grammarVocabScore =
     vaultItems.length > 0
       ? Math.min(
@@ -394,6 +422,71 @@ export default async function ProfilePage() {
                 </div>
               ))
             )}
+          </CardContent>
+        </Card>
+      </section>
+
+      {/* 3b. Real-World Engineering CEFR Can-Do Competency Matrix */}
+      <section>
+        <Card className="bg-card/80">
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-base">
+                  Real-World Engineering Can-Do Matrix (A1 → C1)
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Concrete remote-team capabilities verified from your actual
+                  output, blind call comprehension, and Error Vault mastery (
+                  {canDoMatrix.filter((c) => c.unlocked).length}/
+                  {canDoMatrix.length} verified).
+                </CardDescription>
+              </div>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/exam">Open Level Exam</Link>
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2">
+            {canDoMatrix.map((item) => (
+              <div
+                key={item.id}
+                className={`flex items-start justify-between gap-3 rounded-xl border p-3.5 text-xs ${
+                  item.unlocked
+                    ? "border-emerald-500/35 bg-emerald-500/[0.05]"
+                    : "border-border/60 bg-background/40"
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  {item.unlocked ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                  ) : (
+                    <Lock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                  )}
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant="indigo" className="font-mono text-[10px]">
+                        {item.cefrBand}
+                      </Badge>
+                      <span className="font-medium text-foreground">
+                        {item.title}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      {item.evidenceSummary}
+                    </p>
+                  </div>
+                </div>
+                {!item.unlocked && (
+                  <Link
+                    href={item.practiceHref}
+                    className="shrink-0 font-medium text-primary hover:underline"
+                  >
+                    Train →
+                  </Link>
+                )}
+              </div>
+            ))}
           </CardContent>
         </Card>
       </section>

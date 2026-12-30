@@ -33,7 +33,12 @@ import {
   scoreShadowingSimilarity,
   type ShadowingScoreResult,
 } from "@/lib/speaking/shadowing";
+import {
+  analyzeFluencySprintProgression,
+  FLUENCY_SPRINT_ROUNDS,
+} from "@/lib/speaking/fluency-sprint";
 import { ERROR_CATEGORY_LABELS } from "@/lib/validations/domain";
+import { ActiveSelfRepairCard } from "@/components/pedagogy/active-self-repair-card";
 import { TtsPlayButton } from "@/components/speech/tts-play-button";
 import { VoiceInputButton } from "@/components/speech/voice-input-button";
 import { RewardToast } from "@/components/pedagogy/reward-toast";
@@ -108,12 +113,25 @@ export function SpeakingWorkspace({
   >([]);
   const [latestReward, setLatestReward] =
     React.useState<EngagementRewardSummary | null>(null);
+  const [repairMasked, setRepairMasked] = React.useState<boolean>(false);
+
+  // 90 -> 60 -> 45s Fluency Compression Sprint (Paul Nation 4/3/2) state
+  const [sprintRoundIdx, setSprintRoundIdx] = React.useState<0 | 1 | 2>(0);
+  const [sprintTranscripts, setSprintTranscripts] = React.useState<
+    [string, string, string]
+  >(["", "", ""]);
+  const [sprintDurations, setSprintDurations] = React.useState<
+    [number, number, number]
+  >([0, 0, 0]);
+  const [sprintRecording, setSprintRecording] = React.useState<boolean>(false);
+  const sprintSttRef = React.useRef<SttSessionController | null>(null);
 
   const sttControllerRef = React.useRef<SttSessionController | null>(null);
 
   React.useEffect(() => {
     return () => {
       sttControllerRef.current?.stop();
+      sprintSttRef.current?.stop();
     };
   }, []);
 
@@ -157,6 +175,72 @@ export function SpeakingWorkspace({
 
     return () => window.clearInterval(timer);
   }, [recording, targetSeconds]);
+
+  React.useEffect(() => {
+    if (!sprintRecording) return;
+    const cap = FLUENCY_SPRINT_ROUNDS[sprintRoundIdx].targetSeconds;
+    const id = window.setInterval(() => {
+      setSprintDurations((prev) => {
+        const nextVal = prev[sprintRoundIdx] + 1;
+        const copy: [number, number, number] = [prev[0], prev[1], prev[2]];
+        if (nextVal >= cap) {
+          sprintSttRef.current?.stop();
+          sprintSttRef.current = null;
+          setSprintRecording(false);
+          copy[sprintRoundIdx] = cap;
+          return copy;
+        }
+        copy[sprintRoundIdx] = nextVal;
+        return copy;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [sprintRecording, sprintRoundIdx]);
+
+  function handleToggleSprintMic() {
+    if (sprintRecording) {
+      sprintSttRef.current?.stop();
+      sprintSttRef.current = null;
+      setSprintRecording(false);
+      return;
+    }
+
+    setSprintDurations((prev) => {
+      const copy: [number, number, number] = [prev[0], prev[1], prev[2]];
+      copy[sprintRoundIdx] = 0;
+      return copy;
+    });
+
+    const session = browserSpeechProvider.startStt({
+      language: "en-US",
+      continuous: true,
+      onTranscript: (chunk, isFinal) => {
+        if (isFinal) {
+          setUsedVoiceCapture(true);
+          setSprintTranscripts((prev) => {
+            const copy: [string, string, string] = [prev[0], prev[1], prev[2]];
+            copy[sprintRoundIdx] = copy[sprintRoundIdx]
+              ? `${copy[sprintRoundIdx]} ${chunk}`
+              : chunk;
+            return copy;
+          });
+        }
+      },
+      onError: (_r, msg) => {
+        setSprintRecording(false);
+        sprintSttRef.current = null;
+        setMicFallbackBanner(msg);
+      },
+      onEnd: () => {
+        setSprintRecording(false);
+        sprintSttRef.current = null;
+      },
+    });
+    if (session) {
+      sprintSttRef.current = session;
+      setSprintRecording(true);
+    }
+  }
 
   async function handleCheckShadowing() {
     const localResult = scoreShadowingSimilarity(
@@ -279,6 +363,7 @@ export function SpeakingWorkspace({
       }
 
       setEvaluation(payload.evaluation);
+      setRepairMasked(false);
       setSpokenMetrics(payload.spokenMetrics);
       setSavedErrors(payload.savedErrors ?? []);
       setLatestReward(payload.reward ?? null);
@@ -372,15 +457,22 @@ export function SpeakingWorkspace({
             sttControllerRef.current?.stop();
             setRecording(false);
           }
+          if (sprintRecording) {
+            sprintSttRef.current?.stop();
+            setSprintRecording(false);
+          }
           setActiveMode(next);
         }}
       >
-        <TabsList className="grid w-full grid-cols-2">
+        <TabsList className="grid w-full grid-cols-3">
           <TabsTrigger value="warmup" className="text-xs">
-            Warm-up Shadowing (15s)
+            15s Shadowing
           </TabsTrigger>
           <TabsTrigger value="free_drill" className="text-xs">
             60s Free Drill
+          </TabsTrigger>
+          <TabsTrigger value="fluency_sprint" className="text-xs">
+            90→60→45s Sprint
           </TabsTrigger>
         </TabsList>
 
@@ -695,10 +787,23 @@ export function SpeakingWorkspace({
                     />
                   </div>
                 </div>
-                <blockquote className="border-l-2 border-emerald-400/50 pl-4 text-sm leading-relaxed text-emerald-100">
+                <blockquote
+                  className={`border-l-2 border-emerald-400/50 pl-4 text-sm leading-relaxed text-emerald-100 transition-all ${
+                    repairMasked ? "select-none blur-md" : ""
+                  }`}
+                >
                   &ldquo;{evaluation.naturalSpokenReformulation}&rdquo;
                 </blockquote>
               </div>
+
+              <ActiveSelfRepairCard
+                key={evaluation.naturalSpokenReformulation}
+                targetRewrite={evaluation.naturalSpokenReformulation}
+                originalDraft={transcript}
+                spanishSupport={spanishSupport}
+                allowVoice
+                onMaskChange={setRepairMasked}
+              />
 
               {spokenMetrics.detectedFillers.length > 0 && (
                 <p className="text-xs text-muted-foreground">
@@ -756,6 +861,198 @@ export function SpeakingWorkspace({
               )}
             </div>
           )}
+        </TabsContent>
+        {/* SEGMENT 3: 90s -> 60s -> 45s Fluency Compression Sprint (Paul Nation 4/3/2) */}
+        <TabsContent value="fluency_sprint" className="mt-6 space-y-5">
+          {(() => {
+            const roundSpec = FLUENCY_SPRINT_ROUNDS[sprintRoundIdx];
+            const roundText = sprintTranscripts[sprintRoundIdx];
+            const roundSec = sprintDurations[sprintRoundIdx];
+            const roundPct = Math.min(
+              100,
+              Math.round((roundSec / roundSpec.targetSeconds) * 100)
+            );
+            const allRoundsReady = sprintTranscripts.every(
+              (t) => t.trim().split(/\s+/).filter(Boolean).length >= 12
+            );
+            const sprintReport = allRoundsReady
+              ? analyzeFluencySprintProgression([
+                  {
+                    round: 1,
+                    transcript: sprintTranscripts[0],
+                    durationSeconds: sprintDurations[0] || 90,
+                  },
+                  {
+                    round: 2,
+                    transcript: sprintTranscripts[1],
+                    durationSeconds: sprintDurations[1] || 60,
+                  },
+                  {
+                    round: 3,
+                    transcript: sprintTranscripts[2],
+                    durationSeconds: sprintDurations[2] || 45,
+                  },
+                ])
+              : null;
+
+            return (
+              <div className="space-y-5">
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                    Paul Nation 4/3/2 Automatization • Same Story, Tighter Clock
+                  </p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {spanishSupport
+                      ? "Explicá EXACTAMENTE el mismo update 3 veces bajando el tiempo (90s → 60s → 45s). Al no tener que inventar ideas nuevas en la Ronda 3, tu cerebro automatiza chunks, sube WPM y elimina muletillas."
+                      : "Deliver the EXACT same technical answer 3 times under shrinking limits (90s → 60s → 45s). Eliminating conceptual planning by Round 3 unlocks procedural speech speed and cuts filler pauses."}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1.5">
+                  {FLUENCY_SPRINT_ROUNDS.map((r, idx) => {
+                    const hasWords =
+                      sprintTranscripts[idx]!.trim().length >= 15;
+                    const active = sprintRoundIdx === idx;
+                    return (
+                      <button
+                        key={r.round}
+                        type="button"
+                        disabled={sprintRecording}
+                        onClick={() => setSprintRoundIdx(idx as 0 | 1 | 2)}
+                        className={`rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                          active
+                            ? "border-primary bg-primary/15 font-medium text-foreground"
+                            : hasWords
+                              ? "border-emerald-500/35 bg-emerald-500/[0.06] text-emerald-200"
+                              : "border-border/60 bg-card/30 text-muted-foreground"
+                        }`}
+                      >
+                        {r.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-3 rounded-xl border border-border/70 bg-card/40 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-foreground">
+                      {spanishSupport ? roundSpec.goalEs : roundSpec.goalEn}
+                    </span>
+                    <span className="font-mono text-xs tabular-nums text-primary">
+                      {roundSec}s / {roundSpec.targetSeconds}s
+                    </span>
+                  </div>
+
+                  <Progress value={roundPct} className="h-1" />
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {sttSupported && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={sprintRecording ? "destructive" : "default"}
+                        onClick={handleToggleSprintMic}
+                      >
+                        {sprintRecording ? (
+                          <>
+                            <Square className="h-3.5 w-3.5 fill-current" />
+                            Stop {roundSpec.shortLabel}
+                          </>
+                        ) : (
+                          <>
+                            <Mic className="h-3.5 w-3.5" />
+                            Start {roundSpec.shortLabel} Mic
+                          </>
+                        )}
+                      </Button>
+                    )}
+
+                    {sprintRoundIdx < 2 && roundText.trim().length >= 15 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={sprintRecording}
+                        onClick={() =>
+                          setSprintRoundIdx(
+                            (prev) => Math.min(2, prev + 1) as 0 | 1 | 2
+                          )
+                        }
+                      >
+                        Next Compression Round
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </div>
+
+                  <Textarea
+                    rows={4}
+                    maxLength={2500}
+                    value={roundText}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSprintTranscripts((prev) => {
+                        const copy: [string, string, string] = [
+                          prev[0],
+                          prev[1],
+                          prev[2],
+                        ];
+                        copy[sprintRoundIdx] = val;
+                        return copy;
+                      });
+                    }}
+                    placeholder={`Speak or rehearse ${roundSpec.shortLabel} for: "${activePrompt.title}"...`}
+                    className="border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
+                  />
+                </div>
+
+                {sprintReport && (
+                  <div className="space-y-4 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.05] p-4 text-xs">
+                    <p className="font-semibold text-emerald-200">
+                      {spanishSupport
+                        ? sprintReport.summaryEs
+                        : sprintReport.summaryEn}
+                    </p>
+
+                    <div className="grid grid-cols-3 gap-2 font-mono">
+                      {sprintReport.rounds.map((r) => (
+                        <div
+                          key={r.round}
+                          className="rounded-lg border border-border/60 bg-background/60 p-2.5"
+                        >
+                          <span className="text-[10px] text-muted-foreground">
+                            R{r.round} ({r.targetSeconds}s)
+                          </span>
+                          <p className="mt-0.5 text-sm font-semibold text-foreground">
+                            {r.metrics.estimatedWpm ?? "—"} wpm
+                          </p>
+                          <p className="text-[10px] text-muted-foreground">
+                            {r.metrics.wordCount}w • {r.metrics.totalFillerCount}{" "}
+                            fillers
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => {
+                          setTranscript(sprintTranscripts[2]);
+                          setElapsedSeconds(sprintDurations[2] || 45);
+                          setActiveMode("free_drill");
+                        }}
+                      >
+                        Load Compressed Round 3 for AI Evaluation
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </TabsContent>
       </Tabs>
     </div>

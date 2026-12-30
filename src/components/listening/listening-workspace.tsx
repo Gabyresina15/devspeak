@@ -18,7 +18,9 @@ import {
 } from "lucide-react";
 import type { CefrLevel } from "@/types/database";
 import {
+  CONNECTED_SPEECH_DRILLS,
   LISTENING_CLIPS,
+  scoreConnectedSpeechDecode,
   scoreListeningDictation,
   type DictationScoreResult,
   type ListeningClip,
@@ -33,6 +35,7 @@ import { RewardToast } from "@/components/pedagogy/reward-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
 export interface CompletedClipRecord {
@@ -71,6 +74,15 @@ export function ListeningWorkspace({
   });
 
   const [activeClipId, setActiveClipId] = React.useState<string | null>(null);
+  const [labTab, setLabTab] = React.useState<string>("calls");
+  const [csIdx, setCsIdx] = React.useState<number>(0);
+  const [csInput, setCsInput] = React.useState<string>("");
+  const [csResult, setCsResult] = React.useState<DictationScoreResult | null>(
+    null
+  );
+  const [csCompletedIds, setCsCompletedIds] = React.useState<Set<string>>(
+    new Set()
+  );
   const [playbackSpeed, setPlaybackSpeed] = React.useState<number>(ttsSpeed);
   const [playingLineIdx, setPlayingLineIdx] = React.useState<number | null>(
     null
@@ -617,6 +629,17 @@ export function ListeningWorkspace({
         </div>
       </header>
 
+      <Tabs value={labTab} onValueChange={setLabTab}>
+        <TabsList className="grid w-full max-w-md grid-cols-2">
+          <TabsTrigger value="calls" className="text-xs">
+            Engineering Calls ({LISTENING_CLIPS.length})
+          </TabsTrigger>
+          <TabsTrigger value="connected_speech" className="text-xs">
+            Connected Speech Decoder ({CONNECTED_SPEECH_DRILLS.length})
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="calls" className="mt-5">
       <div className="divide-y divide-border/45 rounded-xl border border-border/60 bg-card/35">
         {LISTENING_CLIPS.map((clip) => {
           const rec = completedMap[clip.id];
@@ -665,6 +688,143 @@ export function ListeningWorkspace({
           );
         })}
       </div>
+        </TabsContent>
+
+        {/* TAB 2: Connected Speech & Reduced Forms Decoder */}
+        <TabsContent value="connected_speech" className="mt-5">
+          {(() => {
+            const drill =
+              CONNECTED_SPEECH_DRILLS[csIdx % CONNECTED_SPEECH_DRILLS.length]!;
+            return (
+              <div className="mx-auto max-w-3xl space-y-5 rounded-2xl border border-primary/30 bg-card/45 p-5 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded border border-primary/35 bg-primary/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                      {drill.cefrBand} • {drill.phenomenonLabel}
+                    </span>
+                  </div>
+                  <span className="font-mono text-xs text-muted-foreground">
+                    Drill {(csIdx % CONNECTED_SPEECH_DRILLS.length) + 1} /{" "}
+                    {CONNECTED_SPEECH_DRILLS.length} • Decoded{" "}
+                    {csCompletedIds.size}
+                  </span>
+                </div>
+
+                <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                  {useSpanish
+                    ? "Entrenamiento Ojos vs. Oídos: escuchá la frase a velocidad nativa rápida y escribí las palabras completas en inglés estándar (ej. si suena «Didja», escribí «Did you»)."
+                    : "Eyes vs. Ears Lexical Segmentation: listen at rapid meeting speed and type the full standard English words behind the reduced acoustic stream."}
+                </p>
+
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/60 bg-background/60 p-4">
+                  <TtsPlayButton
+                    text={drill.spokenAudioText}
+                    speed={drill.playbackRate}
+                    label={`Play Fast (${drill.playbackRate.toFixed(2)}x)`}
+                  />
+                  <TtsPlayButton
+                    text={drill.spokenAudioText}
+                    speed={0.82}
+                    label="Compare Slow (0.82x)"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input
+                    value={csInput}
+                    onChange={(e) => setCsInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && csInput.trim()) {
+                        e.preventDefault();
+                        const r = scoreConnectedSpeechDecode(drill, csInput);
+                        setCsResult(r);
+                        if (r.passed) {
+                          setCsCompletedIds((prev) =>
+                            new Set(prev).add(drill.id)
+                          );
+                        }
+                      }
+                    }}
+                    placeholder="Type the full unreduced English words you hear..."
+                    className="flex-1 text-xs sm:text-sm"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!csInput.trim()}
+                    onClick={() => {
+                      const r = scoreConnectedSpeechDecode(drill, csInput);
+                      setCsResult(r);
+                      if (r.passed) {
+                        setCsCompletedIds((prev) =>
+                          new Set(prev).add(drill.id)
+                        );
+                      }
+                    }}
+                  >
+                    Decode Audio
+                  </Button>
+                </div>
+
+                {csResult && (
+                  <div className="space-y-3 rounded-xl border border-border/70 bg-background/70 p-4 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        className={cn(
+                          "font-mono font-semibold",
+                          csResult.passed
+                            ? "text-emerald-300"
+                            : "text-amber-200"
+                        )}
+                      >
+                        Decoded {csResult.accuracyPercent}% (
+                        {csResult.matchedWords}/{csResult.totalExpectedWords}{" "}
+                        words)
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setCsIdx((prev) => prev + 1);
+                          setCsInput("");
+                          setCsResult(null);
+                        }}
+                      >
+                        Next Rapid Clip
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div className="rounded-lg border border-amber-500/25 bg-amber-500/[0.06] p-3">
+                        <span className="font-mono text-[10px] uppercase text-amber-200">
+                          How It Sounds in Rapid Speech
+                        </span>
+                        <p className="mt-1 font-mono text-amber-100">
+                          {drill.acousticApproximation}
+                        </p>
+                      </div>
+                      <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/[0.06] p-3">
+                        <span className="font-mono text-[10px] uppercase text-emerald-300">
+                          Actual Written Words
+                        </span>
+                        <p className="mt-1 font-medium text-emerald-100">
+                          {drill.canonicalUnreducedText}
+                        </p>
+                      </div>
+                    </div>
+
+                    <p className="leading-relaxed text-muted-foreground">
+                      {useSpanish ? drill.explanationEs : drill.explanationEn}
+                    </p>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

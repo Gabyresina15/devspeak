@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import type { CefrLevel, DevRole } from "@/types/database";
 import {
+  buildUnitPretestChallenge,
   evaluateFoundationDrill,
   FOUNDATION_UNITS,
   getRecommendedNextUnit,
@@ -101,6 +102,8 @@ export function LearnWorkspace({
     }
   );
   const [stage, setStage] = React.useState<LessonStage>("briefing");
+  const [pretestChoice, setPretestChoice] = React.useState<number | null>(null);
+  const [pretestBypassed, setPretestBypassed] = React.useState<boolean>(false);
 
   // Dynamic Vault Remediation Micro-Lesson state
   const [activeVaultLessonId, setActiveVaultLessonId] = React.useState<
@@ -177,6 +180,8 @@ export function LearnWorkspace({
     setActiveVaultLessonId(null);
     setActiveUnitSlug(unit.slug);
     setStage("briefing");
+    setPretestChoice(null);
+    setPretestBypassed(Boolean(completionsMap[unit.slug]));
     setDrillIdx(0);
     resetSingleDrillInputs();
     setFirstTryCorrectCount(0);
@@ -759,8 +764,83 @@ export function LearnWorkspace({
 
         <RewardToast reward={latestReward} />
 
-        {stage === "briefing" && (
+        {stage === "briefing" && (() => {
+          const pretest = buildUnitPretestChallenge(activeUnit);
+          const ruleUnlocked = pretestChoice !== null || pretestBypassed;
+          const pretestPassed = pretestChoice === pretest.correctIndex;
+
+          return (
           <div className="space-y-7">
+            {/* 10-Second Pretesting / Productive Failure Primer */}
+            <section className="space-y-3 rounded-xl border border-primary/30 bg-primary/[0.04] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-primary">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  10s Cognitive Pretest (Forward-Testing Effect)
+                </span>
+                {!ruleUnlocked && (
+                  <button
+                    type="button"
+                    onClick={() => setPretestBypassed(true)}
+                    className="text-[11px] text-muted-foreground hover:text-foreground"
+                  >
+                    Skip to rule →
+                  </button>
+                )}
+              </div>
+
+              <p className="text-xs font-medium text-foreground sm:text-sm">
+                {useSpanish ? pretest.questionEs : pretest.questionEn}
+              </p>
+
+              <div className="grid gap-2 sm:grid-cols-2">
+                {pretest.options.map((opt, idx) => {
+                  const picked = pretestChoice === idx;
+                  const isCorrect = idx === pretest.correctIndex;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={pretestChoice !== null}
+                      onClick={() => setPretestChoice(idx)}
+                      className={cn(
+                        "rounded-lg border p-3 text-left text-xs transition-all",
+                        pretestChoice !== null && isCorrect
+                          ? "border-emerald-500/45 bg-emerald-500/10 text-emerald-100"
+                          : pretestChoice !== null && picked && !isCorrect
+                            ? "border-amber-500/45 bg-amber-500/10 text-amber-100"
+                            : "border-border/70 bg-background/60 text-foreground hover:border-primary/50"
+                      )}
+                    >
+                      <span className="mr-2 font-mono text-[11px] text-muted-foreground">
+                        {idx === 0 ? "A." : "B."}
+                      </span>
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {pretestChoice !== null && (
+                <p
+                  className={cn(
+                    "text-xs leading-relaxed",
+                    pretestPassed ? "text-emerald-200" : "text-amber-200"
+                  )}
+                >
+                  {pretestPassed
+                    ? useSpanish
+                      ? pretest.primeMessagePassEs
+                      : pretest.primeMessagePassEn
+                    : useSpanish
+                      ? pretest.primeMessageFailEs
+                      : pretest.primeMessageFailEn}
+                </p>
+              )}
+            </section>
+
+            {ruleUnlocked && (
+              <>
             <section className="space-y-2">
               <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-primary">
                 How This Structure Works
@@ -881,8 +961,11 @@ export function LearnWorkspace({
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </div>
+              </>
+            )}
           </div>
-        )}
+          );
+        })()}
 
         {stage === "dialogue" && (
           <div className="space-y-6">

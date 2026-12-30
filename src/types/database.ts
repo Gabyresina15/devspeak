@@ -49,6 +49,7 @@ export type TechnicalBadgeKey =
 export type PracticeSessionStatus = "active" | "completed" | "abandoned";
 export type TurnActor = "user" | "assistant" | "system";
 export type InputModality = "text" | "voice";
+export type ConfidenceLevel = "guess" | "unsure" | "confident";
 export type SrsExerciseType =
   | "cloze_technical"
   | "rephrase_professional"
@@ -77,6 +78,8 @@ export type Database = {
           streak_freeze_used_on: string | null;
           streak_freeze_week_start: string;
           last_engagement_at: string | null;
+          study_trigger_if: string | null;
+          study_trigger_then: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -98,6 +101,8 @@ export type Database = {
           streak_freeze_available?: boolean;
           streak_freeze_used_on?: string | null;
           streak_freeze_week_start?: string;
+          study_trigger_if?: string | null;
+          study_trigger_then?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -118,6 +123,8 @@ export type Database = {
           streak_freeze_available?: boolean;
           streak_freeze_used_on?: string | null;
           streak_freeze_week_start?: string;
+          study_trigger_if?: string | null;
+          study_trigger_then?: string | null;
           updated_at?: string;
         };
         Relationships: [];
@@ -254,6 +261,9 @@ export type Database = {
           interval_days: number;
           repetitions: number;
           lapses: number;
+          fsrs_stability: number;
+          fsrs_difficulty: number;
+          hypercorrection_count: number;
           next_review_at: string;
           last_seen_at: string;
           last_reviewed_at: string | null;
@@ -277,6 +287,9 @@ export type Database = {
           interval_days?: number;
           repetitions?: number;
           lapses?: number;
+          fsrs_stability?: number;
+          fsrs_difficulty?: number;
+          hypercorrection_count?: number;
           next_review_at?: string;
           last_seen_at?: string;
           last_reviewed_at?: string | null;
@@ -296,6 +309,9 @@ export type Database = {
           interval_days?: number;
           repetitions?: number;
           lapses?: number;
+          fsrs_stability?: number;
+          fsrs_difficulty?: number;
+          hypercorrection_count?: number;
           next_review_at?: string;
           last_seen_at?: string;
           last_reviewed_at?: string | null;
@@ -317,6 +333,8 @@ export type Database = {
           previous_interval: number;
           new_interval: number;
           new_ease_factor: number;
+          confidence_level: ConfidenceLevel;
+          triggered_hypercorrection: boolean;
           reviewed_at: string;
         };
         Insert: {
@@ -331,6 +349,8 @@ export type Database = {
           previous_interval: number;
           new_interval: number;
           new_ease_factor: number;
+          confidence_level?: ConfidenceLevel;
+          triggered_hypercorrection?: boolean;
           reviewed_at?: string;
         };
         Update: {
@@ -374,6 +394,9 @@ export type Database = {
           cefr_target: CefrLevel;
           source_module: ModuleType | null;
           times_reviewed: number;
+          next_review_at: string;
+          last_reviewed_at: string | null;
+          stability_days: number;
           created_at: string;
         };
         Insert: {
@@ -386,12 +409,18 @@ export type Database = {
           cefr_target: CefrLevel;
           source_module?: ModuleType | null;
           times_reviewed?: number;
+          next_review_at?: string;
+          last_reviewed_at?: string | null;
+          stability_days?: number;
           created_at?: string;
         };
         Update: {
           usage_context?: string;
           translation_or_note?: string | null;
           times_reviewed?: number;
+          next_review_at?: string;
+          last_reviewed_at?: string | null;
+          stability_days?: number;
         };
         Relationships: [];
       };

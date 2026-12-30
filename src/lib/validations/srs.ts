@@ -7,6 +7,8 @@ export const SrsExerciseTypeSchema = z.enum([
   "translate_context",
 ]);
 
+export const ConfidenceLevelSchema = z.enum(["guess", "unsure", "confident"]);
+
 export const SrsReviewSubmissionSchema = z.object({
   itemId: z.string().uuid("Invalid Error Vault item ID."),
   exerciseType: SrsExerciseTypeSchema,
@@ -17,6 +19,7 @@ export const SrsReviewSubmissionSchema = z.object({
     .min(1, "Type your active recall answer before submitting.")
     .max(600, "Answer must be 600 characters or fewer."),
   usedHint: z.boolean(),
+  confidence: ConfidenceLevelSchema.optional().default("confident"),
 });
 
 export type SrsReviewSubmissionInput = z.infer<

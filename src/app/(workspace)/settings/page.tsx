@@ -34,6 +34,8 @@ export default async function SettingsPage() {
       initialSpanishSupport={profile.spanish_support_enabled}
       initialTtsSpeed={Number(profile.tts_speed)}
       initialWeeklyXpGoal={profile.weekly_xp_goal ?? 250}
+      initialStudyTriggerIf={profile.study_trigger_if ?? ""}
+      initialStudyTriggerThen={profile.study_trigger_then ?? ""}
       cefrLevel={profile.cefr_level}
       email={user.email ?? ""}
     />

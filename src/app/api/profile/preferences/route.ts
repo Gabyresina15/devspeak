@@ -11,6 +11,8 @@ export const PreferencesPatchSchema = z.object({
   spanishSupportEnabled: z.boolean().optional(),
   ttsSpeed: z.number().min(0.5).max(1.5).optional(),
   weeklyXpGoal: z.number().int().min(50).max(5000).optional(),
+  studyTriggerIf: z.string().trim().max(160).nullable().optional(),
+  studyTriggerThen: z.string().trim().max(160).nullable().optional(),
 });
 
 export async function PATCH(request: Request) {
@@ -48,7 +50,7 @@ export async function PATCH(request: Request) {
     );
   }
 
-  const updates: {
+  const baseUpdates: {
     display_name?: string;
     dev_role?: z.infer<typeof DevRoleSchema>;
     spanish_support_enabled?: boolean;
@@ -57,29 +59,54 @@ export async function PATCH(request: Request) {
   } = {};
 
   if (parsed.data.displayName !== undefined) {
-    updates.display_name = parsed.data.displayName;
+    baseUpdates.display_name = parsed.data.displayName;
   }
   if (parsed.data.devRole !== undefined) {
-    updates.dev_role = parsed.data.devRole;
+    baseUpdates.dev_role = parsed.data.devRole;
   }
   if (parsed.data.spanishSupportEnabled !== undefined) {
-    updates.spanish_support_enabled = parsed.data.spanishSupportEnabled;
+    baseUpdates.spanish_support_enabled = parsed.data.spanishSupportEnabled;
   }
   if (parsed.data.ttsSpeed !== undefined) {
-    updates.tts_speed = Number(parsed.data.ttsSpeed.toFixed(2));
+    baseUpdates.tts_speed = Number(parsed.data.ttsSpeed.toFixed(2));
   }
   if (parsed.data.weeklyXpGoal !== undefined) {
-    updates.weekly_xp_goal = parsed.data.weeklyXpGoal;
+    baseUpdates.weekly_xp_goal = parsed.data.weeklyXpGoal;
   }
 
-  const { data, error } = await supabase
+  const fullUpdates: typeof baseUpdates & {
+    study_trigger_if?: string | null;
+    study_trigger_then?: string | null;
+  } = { ...baseUpdates };
+
+  if (parsed.data.studyTriggerIf !== undefined) {
+    fullUpdates.study_trigger_if = parsed.data.studyTriggerIf || null;
+  }
+  if (parsed.data.studyTriggerThen !== undefined) {
+    fullUpdates.study_trigger_then = parsed.data.studyTriggerThen || null;
+  }
+
+  let { data, error } = await supabase
     .from("profiles")
-    .update(updates)
+    .update(fullUpdates)
     .eq("id", user.id)
     .select(
       "display_name, dev_role, spanish_support_enabled, tts_speed, weekly_xp_goal, cefr_level"
     )
     .single();
+
+  if (error && Object.keys(baseUpdates).length > 0) {
+    const retry = await supabase
+      .from("profiles")
+      .update(baseUpdates)
+      .eq("id", user.id)
+      .select(
+        "display_name, dev_role, spanish_support_enabled, tts_speed, weekly_xp_goal, cefr_level"
+      )
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error) {
     return NextResponse.json(

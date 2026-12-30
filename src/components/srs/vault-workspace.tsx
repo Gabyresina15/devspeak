@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type {
   CefrLevel,
+  ConfidenceLevel,
   Database,
   ErrorCategory,
 } from "@/types/database";
@@ -55,6 +56,12 @@ interface ReviewOutcome {
   itemId: string;
   grade: number;
   passed: boolean;
+  confidence?: ConfidenceLevel;
+  triggeredHypercorrection?: boolean;
+  requeueInSession?: boolean;
+  fsrsStabilityDays?: number;
+  fsrsDifficulty?: number;
+  retrievabilityPercent?: number;
   feedback: string;
   correctedPhrase: string;
   explanation: string;
@@ -94,6 +101,8 @@ export function VaultWorkspace({
 
   // Active review state
   const [answerText, setAnswerText] = React.useState("");
+  const [confidence, setConfidence] =
+    React.useState<ConfidenceLevel>("confident");
   const [hintRevealed, setHintRevealed] = React.useState(false);
   const [submittingReview, setSubmittingReview] = React.useState(false);
   const [reviewError, setReviewError] = React.useState<string | null>(null);
@@ -156,6 +165,7 @@ export function VaultWorkspace({
           promptShown: currentExercise.promptDisplay,
           userAnswer: answerText.trim(),
           usedHint: hintRevealed,
+          confidence: hintRevealed ? "unsure" : confidence,
         }),
       });
 
@@ -203,11 +213,24 @@ export function VaultWorkspace({
   }
 
   function handleAdvanceQueue() {
+    const shouldRequeue =
+      lastOutcome !== null &&
+      (!lastOutcome.passed || Boolean(lastOutcome.requeueInSession));
+
     setLastOutcome(null);
     setAnswerText("");
+    setConfidence("confident");
     setHintRevealed(false);
-    setQueueIds((prev) => prev.slice(1));
-    setCompletedCount((prev) => prev + 1);
+
+    if (shouldRequeue) {
+      // Intra-session re-learning loop: push lapsed pattern to the end of today's queue
+      setQueueIds((prev) =>
+        prev.length <= 1 ? prev : [...prev.slice(1), prev[0] as string]
+      );
+    } else {
+      setQueueIds((prev) => prev.slice(1));
+      setCompletedCount((prev) => prev + 1);
+    }
     router.refresh();
   }
 
@@ -295,8 +318,8 @@ export function VaultWorkspace({
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
             {spanishSupport
-              ? "Repaso activo diario con algoritmo SM-2: completá, reescribí o producí en contexto técnico (sin tarjetas pasivas)."
-              : "SM-2 spaced repetition powered by active technical recall (Cloze, Error Refactor, and Context Production—zero passive flashcards)."}
+              ? "Motor FSRS (90% retención) + calibración de certeza e Hypercorrection: completá, reescribí o producí en contexto técnico."
+              : "FSRS (90% target retention) + metacognitive confidence calibration & intra-session re-learning (zero passive flashcards)."}
           </p>
         </div>
 
@@ -452,16 +475,48 @@ export function VaultWorkspace({
                     />
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={hintRevealed || submittingReview}
-                        onClick={() => setHintRevealed(true)}
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                        {hintRevealed ? "Hint Active" : "Show Rule Hint"}
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={hintRevealed || submittingReview}
+                          onClick={() => {
+                            setHintRevealed(true);
+                            setConfidence("unsure");
+                          }}
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          {hintRevealed ? "Hint Active" : "Show Rule Hint"}
+                        </Button>
+
+                        <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-background/50 px-2 py-1">
+                          <span className="mr-1 text-[10px] text-muted-foreground">
+                            Certainty:
+                          </span>
+                          {(
+                            [
+                              { id: "guess", label: "Guess" },
+                              { id: "unsure", label: "Unsure" },
+                              { id: "confident", label: "Confident" },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={submittingReview}
+                              onClick={() => setConfidence(opt.id)}
+                              className={`rounded px-2 py-0.5 font-mono text-[10px] transition-colors ${
+                                confidence === opt.id
+                                  ? "bg-primary/20 font-semibold text-primary"
+                                  : "text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
 
                       <div className="flex items-center gap-2">
                         <span className="hidden font-mono text-[11px] text-muted-foreground sm:inline">
@@ -490,21 +545,30 @@ export function VaultWorkspace({
                 ) : (
                   <div className="space-y-4 rounded-xl border border-border/80 bg-background/60 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Badge
                           variant={lastOutcome.passed ? "emerald" : "destructive"}
                         >
-                          SM-2 Grade {lastOutcome.grade}/5 •{" "}
-                          {lastOutcome.passed ? "Recall Passed" : "Lapse Logged"}
+                          FSRS Grade {lastOutcome.grade}/5 •{" "}
+                          {lastOutcome.passed
+                            ? "Recall Passed"
+                            : "Re-queued in Session"}
                         </Badge>
+                        {lastOutcome.triggeredHypercorrection && (
+                          <Badge variant="amber">
+                            Hypercorrection Blind Spot
+                          </Badge>
+                        )}
                         {lastOutcome.isMastered && (
                           <Badge variant="indigo">Pattern Mastered!</Badge>
                         )}
                       </div>
                       <div className="flex items-center gap-3 font-mono text-xs text-muted-foreground">
                         <span>
-                          Next review: +{lastOutcome.newIntervalDays}d (EF{" "}
-                          {lastOutcome.newEaseFactor.toFixed(2)})
+                          Next: +{lastOutcome.newIntervalDays}d
+                          {lastOutcome.fsrsStabilityDays !== undefined
+                            ? ` (S=${lastOutcome.fsrsStabilityDays.toFixed(1)}d)`
+                            : ""}
                         </span>
                         <span className="flex items-center gap-1 text-amber-300">
                           <Flame className="h-3.5 w-3.5" />
@@ -512,6 +576,15 @@ export function VaultWorkspace({
                         </span>
                       </div>
                     </div>
+
+                    {lastOutcome.triggeredHypercorrection && (
+                      <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-100">
+                        <strong>High-Confidence Blind Spot Detected:</strong>{" "}
+                        {spanishSupport
+                          ? "Estabas seguro pero había una trampa (efecto Hypercorrection). Lo re-encolamos al final de esta sesión para fijar la forma correcta hoy mismo."
+                          : "You felt confident on a hidden trap (Hypercorrection Effect). Re-queued at the end of this session so your heightened attention locks in the fix immediately."}
+                      </div>
+                    )}
 
                     <div className="grid gap-3 text-xs sm:grid-cols-2">
                       <div className="rounded-lg border border-border/60 bg-card/60 p-3">

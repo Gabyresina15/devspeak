@@ -8,10 +8,10 @@ import {
   scoreDeterministicSrsAttempt,
 } from "@/lib/srs/exercises";
 import {
-  calculateNextSrsState,
   clampSrsGrade,
   type SrsGrade,
 } from "@/lib/srs/scheduler";
+import { calculateNextFsrsState } from "@/lib/srs/fsrs";
 import { recordEngagementEvent } from "@/lib/engagement/service";
 import {
   IMMUTABLE_SECURITY_GUARDRAIL,
@@ -159,23 +159,30 @@ If the learner wrote a valid, grammatically sound alternative technical phrasing
     }
   }
 
-  const scheduleUpdate = calculateNextSrsState(
+  const scheduleUpdate = calculateNextFsrsState(
     {
-      easeFactor: Number(item.ease_factor),
+      stabilityDays: Number(item.fsrs_stability ?? 0),
+      difficulty: Number(item.fsrs_difficulty ?? 5.5),
       intervalDays: item.interval_days,
       repetitions: item.repetitions,
       lapses: item.lapses,
       recurrenceCount: item.recurrence_count,
+      hypercorrectionCount: item.hypercorrection_count ?? 0,
+      lastReviewedAtIso: item.last_reviewed_at,
     },
-    finalGrade
+    finalGrade,
+    input.confidence
   );
 
   const nowIso = new Date().toISOString();
 
-  const { error: updateError } = await supabase
+  let { error: updateError } = await supabase
     .from("error_vault_items")
     .update({
-      ease_factor: scheduleUpdate.easeFactor,
+      ease_factor: scheduleUpdate.easeFactorCompat,
+      fsrs_stability: scheduleUpdate.stabilityDays,
+      fsrs_difficulty: scheduleUpdate.difficulty,
+      hypercorrection_count: scheduleUpdate.hypercorrectionCount,
       interval_days: scheduleUpdate.intervalDays,
       repetitions: scheduleUpdate.repetitions,
       lapses: scheduleUpdate.lapses,
@@ -186,6 +193,24 @@ If the learner wrote a valid, grammatically sound alternative technical phrasing
     .eq("id", item.id)
     .eq("user_id", user.id);
 
+  // Backward-compatible fallback if 0009 hasn't been applied on a local DB yet
+  if (updateError) {
+    const fallbackRes = await supabase
+      .from("error_vault_items")
+      .update({
+        ease_factor: scheduleUpdate.easeFactorCompat,
+        interval_days: scheduleUpdate.intervalDays,
+        repetitions: scheduleUpdate.repetitions,
+        lapses: scheduleUpdate.lapses,
+        is_mastered: scheduleUpdate.isMastered,
+        next_review_at: scheduleUpdate.nextReviewAt,
+        last_reviewed_at: nowIso,
+      })
+      .eq("id", item.id)
+      .eq("user_id", user.id);
+    updateError = fallbackRes.error;
+  }
+
   if (updateError) {
     return NextResponse.json(
       { error: `Failed to update SRS schedule: ${updateError.message}` },
@@ -193,7 +218,7 @@ If the learner wrote a valid, grammatically sound alternative technical phrasing
     );
   }
 
-  await supabase.from("srs_review_logs").insert({
+  const { error: logErr } = await supabase.from("srs_review_logs").insert({
     item_id: item.id,
     user_id: user.id,
     exercise_type: input.exerciseType,
@@ -203,14 +228,31 @@ If the learner wrote a valid, grammatically sound alternative technical phrasing
     feedback: feedbackText.slice(0, 600),
     previous_interval: item.interval_days,
     new_interval: scheduleUpdate.intervalDays,
-    new_ease_factor: scheduleUpdate.easeFactor,
+    new_ease_factor: scheduleUpdate.easeFactorCompat,
+    confidence_level: input.confidence,
+    triggered_hypercorrection: scheduleUpdate.triggeredHypercorrection,
   });
+
+  if (logErr) {
+    await supabase.from("srs_review_logs").insert({
+      item_id: item.id,
+      user_id: user.id,
+      exercise_type: input.exerciseType,
+      prompt_shown: input.promptShown.slice(0, 800),
+      user_answer: isolated.sanitizedText.slice(0, 600),
+      grade: finalGrade,
+      feedback: feedbackText.slice(0, 600),
+      previous_interval: item.interval_days,
+      new_interval: scheduleUpdate.intervalDays,
+      new_ease_factor: scheduleUpdate.easeFactorCompat,
+    });
+  }
 
   const reward = await recordEngagementEvent({
     supabase,
     userId: user.id,
     action: "srs_review",
-    highAccuracy: finalGrade >= 4,
+    highAccuracy: finalGrade >= 4 && input.confidence === "confident",
     passedFalseFriend: item.category === "false_friend" && finalGrade >= 4,
   });
 
@@ -218,12 +260,20 @@ If the learner wrote a valid, grammatically sound alternative technical phrasing
     itemId: item.id,
     grade: finalGrade,
     passed: finalGrade >= 3,
+    confidence: input.confidence,
+    triggeredHypercorrection: scheduleUpdate.triggeredHypercorrection,
+    requeueInSession: scheduleUpdate.requeueInSession,
+    fsrsStabilityDays: scheduleUpdate.stabilityDays,
+    fsrsDifficulty: scheduleUpdate.difficulty,
+    retrievabilityPercent: Math.round(
+      scheduleUpdate.retrievabilityBeforeReview * 100
+    ),
     feedback: feedbackText,
     correctedPhrase: item.corrected_phrase,
     explanation: item.explanation,
     previousIntervalDays: item.interval_days,
     newIntervalDays: scheduleUpdate.intervalDays,
-    newEaseFactor: scheduleUpdate.easeFactor,
+    newEaseFactor: scheduleUpdate.easeFactorCompat,
     nextReviewAt: scheduleUpdate.nextReviewAt,
     isMastered: scheduleUpdate.isMastered,
     gradingSource,

@@ -13,6 +13,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isVaultItemDueNow } from "@/lib/srs/scheduler";
 import {
   buildDailyMission,
+  buildMinimumViableRescuePlan,
   calculateCefrReadiness,
 } from "@/lib/dashboard/progression";
 import type { ModuleType } from "@/types/database";
@@ -280,6 +281,14 @@ export default async function DashboardPage() {
   const freezeAvailable = profile.streak_freeze_available ?? true;
   const dailyLimit = getConfiguredDailyQuota();
   const usedToday = quotaRes.data?.ai_requests_count ?? 0;
+  const practicedToday =
+    profile.last_practice_date === todayIso ||
+    reviewedSrsTodayCount > 0 ||
+    todaysSessions.length > 0;
+  const rescuePlan = buildMinimumViableRescuePlan({
+    practicedToday,
+    dueSrsCount,
+  });
 
   return (
     <div className="space-y-10">
@@ -463,6 +472,42 @@ export default async function DashboardPage() {
                 </Link>
               </div>
             ))}
+          </div>
+
+          {/* BJ Fogg 2-Minute Minimum Viable Day + Gollwitzer If-Then Anchor */}
+          <div className="space-y-2 border-t border-border/40 pt-3.5 text-xs">
+            {!rescuePlan.practicedToday && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-amber-500/[0.05] px-3 py-2">
+                <span className="text-[11px] text-amber-100/90">
+                  <strong>Heavy workday?</strong> {rescuePlan.title}
+                </span>
+                <Link
+                  href={rescuePlan.href}
+                  className="shrink-0 font-mono text-[11px] font-semibold text-amber-300 hover:underline"
+                >
+                  2m Rescue →
+                </Link>
+              </div>
+            )}
+
+            {profile.study_trigger_if && profile.study_trigger_then ? (
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                <strong className="font-mono text-foreground">IF</strong>{" "}
+                {profile.study_trigger_if} →{" "}
+                <strong className="font-mono text-primary">THEN</strong>{" "}
+                {profile.study_trigger_then}
+              </p>
+            ) : (
+              <p className="text-[11px] text-muted-foreground">
+                Double weekly consistency:{" "}
+                <Link
+                  href="/settings"
+                  className="font-medium text-primary hover:underline"
+                >
+                  set an If → Then daily habit cue
+                </Link>
+              </p>
+            )}
           </div>
         </section>
 

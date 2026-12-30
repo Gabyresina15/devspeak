@@ -68,7 +68,7 @@ flowchart TD
 
 ---
 
-## Database Schema, Migrations & Forced RLS (`0001`–`0008`)
+## Database Schema, Migrations & Forced RLS (`0001`–`0009`)
 
 All **12 PostgreSQL tables** in [`supabase/migrations/`](./supabase/migrations) enforce `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, least-privilege table/column `GRANT`s, and zero `TRUNCATE`/`REFERENCES`/`TRIGGER` privileges for `anon` or `authenticated`:
 
@@ -85,6 +85,7 @@ All **12 PostgreSQL tables** in [`supabase/migrations/`](./supabase/migrations) 
    - **GDPR Self-Service Account Wipe (`delete_own_account`)**: atomic cascade delete of `auth.users` and all user rows without storing `service_role` keys in Vercel.
 7. [`0007_revoke_excess_table_privileges.sql`](./supabase/migrations/0007_revoke_excess_table_privileges.sql): Strips Supabase default `TRUNCATE`, `REFERENCES`, and `TRIGGER` privileges across all tables.
 8. [`0008_cefr_promotion_exams.sql`](./supabase/migrations/0008_cefr_promotion_exams.sql): Read-only `cefr_exam_attempts` table + `record_cefr_exam_attempt` `SECURITY DEFINER` RPC enforcing +1 CEFR step progression, longitudinal anti-cramming Mastery Gates (≥ 5 distinct practice days), 48-hour failure cooldown, non-compensatory 4-skill floors (`overall ≥ 75`, `reading ≥ 70`, `listening/writing/speaking ≥ 65`), and atomic profile promotion.
+9. [`0009_cognitive_accelerator.sql`](./supabase/migrations/0009_cognitive_accelerator.sql): FSRS-4.5 DSR memory state (`fsrs_stability`, `fsrs_difficulty`) + Metcalfe `hypercorrection_count` & `confidence_level` telemetry, active FSRS scheduling on `saved_chunks`, and Gollwitzer `If → Then` habit triggers (`study_trigger_if`, `study_trigger_then`) with column-level `profiles` privileges.
 
 ---
 
@@ -92,11 +93,12 @@ All **12 PostgreSQL tables** in [`supabase/migrations/`](./supabase/migrations) 
 
 | Stage / Band | Mechanics Implemented |
 | :--- | :--- |
-| **1. Guided Learning Path (`/learn`)** | 16 progressive units (`A1` from zero → `C1` Staff RFCs & BLUF): Explicit Rule & Hispanic Trap → Slow-Audio Developer Dialogue → 3 Interactive Zero-AI-Cost Drills (Sentence Assembly, Trap Choice, Pattern Fill) → Direct transfer into live Simulator/Async/Speaking. |
-| **2. Blind Listening Lab (`/listening`)** | 6 multi-speaker engineering calls (`A1→C1`) with blind audio comprehension MCQs, exact spoken key-line dictation scoring, and post-grade bilingual transcript reveal. |
+| **1. Guided Learning Path (`/learn`)** | 16 progressive units (`A1` from zero → `C1` Staff RFCs & BLUF) opening with a **10s Cognitive Pretest (*Productive Failure*)** → Explicit Rule & Hispanic Trap → Slow-Audio Dialogue → 3 Interactive Zero-AI-Cost Drills → Live Transfer. |
+| **2. Blind Listening & Connected Speech (`/listening`)** | 6 multi-speaker engineering calls (`A1→C1`) + **8-clip Connected Speech & Reduced Forms Decoder** (`"Didja"`, `"gonna hafta"`, `"shoulda"`, `"outta"`, `"wouldn't've"`) training rapid bottom-up lexical segmentation. |
 | **3. Dynamic Vault Remediation** | Automatically synthesizes targeted 3-drill micro-lessons directly from a learner's highest-recurrence unmastered `error_vault_items`, plus track-specific vocabulary tailored to their `dev_role`. |
-| **4. Pushed Output & Retention** | Remote Work Simulator, 3-tier Async Writing Lab, 15s Shadowing + 60s Speaking Drills, semantic error deduplication (`sha256(category + "::" + pattern_key)`), interleaved SM-2 active recall, Krashen `i+1` Work Chunks, and Weekly Streak Freeze. |
-| **5. Non-Compensatory Promotion Exams (`/exam`)** | Council of Europe CEFR (2020) & EF SET 0–100 aligned 4-skill certification exams (`A1→A2` through `C1→C2`) gated behind 5 longitudinal Mastery Gates (min 5 distinct practice days) with zero hints, max 2 audio plays, 4-skill floor enforcement, and 48h reinforcement cooldowns. |
+| **4. Pushed Output, Self-Repair & 4/3/2 Sprint** | Remote Work Simulator, 3-tier Async Writing Lab, **20s Immediate Self-Repair (*Hide & Repair* Modified Output)**, and Paul Nation's **`90s → 60s → 45s` Oral Automatization Sprint**. |
+| **5. FSRS-4.5 + Hypercorrection & Habit Loop** | Power-law FSRS (90% target retention), metacognitive confidence calibration (`Guess / Unsure / Confident`), intra-session lapse re-queuing, active `i+1` Work Chunk recall, **2-Minute Rescue Mode**, and Gollwitzer `If → Then` anchors. |
+| **6. Non-Compensatory Promotion Exams (`/exam`)** | Council of Europe CEFR (2020) & EF SET 0–100 aligned 4-skill certification exams (`A1→A2` through `C1→C2`) gated behind 5 longitudinal Mastery Gates (min 5 distinct practice days) with zero hints, max 2 audio plays, 4-skill floor enforcement, and 48h reinforcement cooldowns. |
 
 ---
 
@@ -114,7 +116,7 @@ All **12 PostgreSQL tables** in [`supabase/migrations/`](./supabase/migrations) 
 ```bash
 npm install
 cp .env.example .env.local
-# Apply supabase/migrations/0001..0008 in Supabase SQL Editor
+# Apply supabase/migrations/0001..0009 in Supabase SQL Editor
 npx tsc --noEmit
 npm run lint
 npm test
