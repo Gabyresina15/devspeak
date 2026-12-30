@@ -6,10 +6,7 @@ import {
   FOUNDATION_UNITS,
   evaluateFoundationDrill,
 } from "@/lib/learn/curriculum";
-import {
-  consumeDrillCheckQuota,
-  MAX_DRILL_ATTEMPTS_BEFORE_REVEAL,
-} from "@/lib/learn/drill-check-limiter";
+import { consumeDrillCheckQuota } from "@/lib/learn/drill-check-limiter";
 
 const NonEmptyDrillSubmissionSchema = z
   .object({
@@ -37,15 +34,12 @@ const CheckDrillRequestSchema = z.object({
 });
 
 /**
- * Fast, zero-AI-cost server drill checker so curriculum answer keys never ship
- * to the browser bundle (SEC-06).
+ * Fast, zero-AI-cost server drill checker (SEC-06).
  *
- * Anti-probing policy:
- * - Rejects empty submissions with HTTP 400.
- * - Rate-limits checks per (userId, unitSlug, drillId) -> HTTP 429.
- * - Returns ONLY `{ passed, attemptNumber, maxAttempts }` on early wrong answers;
- *   reveals `expectedDisplay` and explanations strictly when `passed === true`
- *   or on the final attempt (`attemptNumber >= MAX_DRILL_ATTEMPTS_BEFORE_REVEAL`).
+ * Returns strictly `{ passed }` on every attempt and NEVER reveals
+ * `expectedDisplay` or explanations. Official solutions are revealed only by
+ * `POST /api/learn/complete` after the unit attempt is persisted.
+ * The in-memory limiter acts solely as an abuse brake (HTTP 429).
  */
 export async function POST(request: Request) {
   if (!getSupabaseEnv().isConfigured) {
@@ -117,23 +111,7 @@ export async function POST(request: Request) {
     filledText: parsed.data.submission.filledText,
   });
 
-  const shouldRevealAnswer =
-    result.passed || quota.attemptNumber >= MAX_DRILL_ATTEMPTS_BEFORE_REVEAL;
-
-  if (!shouldRevealAnswer) {
-    return NextResponse.json({
-      passed: false,
-      attemptNumber: quota.attemptNumber,
-      maxAttempts: MAX_DRILL_ATTEMPTS_BEFORE_REVEAL,
-    });
-  }
-
   return NextResponse.json({
     passed: result.passed,
-    attemptNumber: quota.attemptNumber,
-    maxAttempts: MAX_DRILL_ATTEMPTS_BEFORE_REVEAL,
-    expectedDisplay: result.expectedDisplay,
-    explanationEs: drill.explanationEs,
-    explanationEn: drill.explanationEn,
   });
 }

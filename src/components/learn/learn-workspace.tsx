@@ -129,13 +129,20 @@ export function LearnWorkspace({
   const [filledText, setFilledText] = React.useState<string>("");
   const [drillChecked, setDrillChecked] = React.useState<{
     passed: boolean;
-    attemptNumber?: number;
-    maxAttempts?: number;
     expectedDisplay?: string;
     explanationEs?: string;
     explanationEn?: string;
   } | null>(null);
   const [checkingDrill, setCheckingDrill] = React.useState<boolean>(false);
+  const [completedDrillSolutions, setCompletedDrillSolutions] = React.useState<
+    {
+      drillId: string;
+      passed: boolean;
+      expectedDisplay: string;
+      explanationEs: string;
+      explanationEn: string;
+    }[]
+  >([]);
   const [firstTryCorrectCount, setFirstTryCorrectCount] =
     React.useState<number>(0);
   const [firstAttemptSubmissions, setFirstAttemptSubmissions] = React.useState<
@@ -204,6 +211,7 @@ export function LearnWorkspace({
     resetSingleDrillInputs();
     setFirstTryCorrectCount(0);
     setFirstAttemptSubmissions({});
+    setCompletedDrillSolutions([]);
   }
 
   function openVaultMicroLesson(lesson: DynamicVaultMicroLesson) {
@@ -214,6 +222,7 @@ export function LearnWorkspace({
     resetSingleDrillInputs();
     setFirstTryCorrectCount(0);
     setFirstAttemptSubmissions({});
+    setCompletedDrillSolutions([]);
   }
 
   async function handleSaveFormulaChunk(
@@ -290,11 +299,6 @@ export function LearnWorkspace({
       if (!response.ok) return;
       const evaluation = (await response.json()) as {
         passed: boolean;
-        attemptNumber?: number;
-        maxAttempts?: number;
-        expectedDisplay?: string;
-        explanationEs?: string;
-        explanationEn?: string;
       };
 
       if (!attemptedCurrentDrill) {
@@ -307,7 +311,7 @@ export function LearnWorkspace({
         }
       }
       setAttemptedCurrentDrill(true);
-      setDrillChecked(evaluation);
+      setDrillChecked({ passed: evaluation.passed });
     } finally {
       setCheckingDrill(false);
     }
@@ -336,8 +340,18 @@ export function LearnWorkspace({
         const payload = (await response.json()) as {
           completion?: { drill_score: number; attempts_count: number };
           gradedScore?: number;
+          drillSolutions?: {
+            drillId: string;
+            passed: boolean;
+            expectedDisplay: string;
+            explanationEs: string;
+            explanationEn: string;
+          }[];
           reward?: EngagementRewardSummary;
         };
+        if (payload.drillSolutions) {
+          setCompletedDrillSolutions(payload.drillSolutions);
+        }
         const serverScore =
           payload.completion?.drill_score ?? payload.gradedScore ?? 0;
         setCompletionsMap((prev) => {
@@ -592,11 +606,9 @@ export function LearnWorkspace({
                   ? "Correct — pattern locked in!"
                   : drillChecked.expectedDisplay
                     ? `Not quite yet. Target pattern: "${drillChecked.expectedDisplay}"`
-                    : `Not quite yet — try again${
-                        drillChecked.attemptNumber && drillChecked.maxAttempts
-                          ? ` (attempt ${drillChecked.attemptNumber}/${drillChecked.maxAttempts})`
-                          : ""
-                      }.`}
+                    : useSpanish
+                      ? "Todavía no coincide — probá de nuevo o avanzá para ver las soluciones al completar la unidad."
+                      : "Not quite yet — try again or continue to see full solutions once the unit is saved."}
               </p>
               {(drillChecked.explanationEs || drillChecked.explanationEn) && (
                 <p className="leading-relaxed opacity-90">
@@ -614,28 +626,36 @@ export function LearnWorkspace({
               {backLabel}
             </Button>
 
-            {drillChecked?.passed ? (
-              <Button type="button" size="sm" onClick={onAdvance}>
-                {drillIdx < totalDrills - 1 ? "Next Exercise" : finalLabel}
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                size="sm"
-                disabled={!canCheckDrill || checkingDrill}
-                onClick={() => void handleCheckCurrentDrill(activeDrill)}
-              >
-                {checkingDrill ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Checking...
-                  </>
-                ) : (
-                  "Check Answer"
-                )}
-              </Button>
-            )}
+            <div className="flex items-center gap-2">
+              {!drillChecked?.passed && (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!canCheckDrill || checkingDrill}
+                  onClick={() => void handleCheckCurrentDrill(activeDrill)}
+                >
+                  {checkingDrill ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Checking...
+                    </>
+                  ) : (
+                    "Check Answer"
+                  )}
+                </Button>
+              )}
+              {(drillChecked?.passed || attemptedCurrentDrill) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={drillChecked?.passed ? "default" : "outline"}
+                  onClick={onAdvance}
+                >
+                  {drillIdx < totalDrills - 1 ? "Next Exercise" : finalLabel}
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -1164,6 +1184,44 @@ export function LearnWorkspace({
                   : activeUnit.outputBridge.readyPromptEn}
               </p>
             </div>
+
+            {completedDrillSolutions.length > 0 && (
+              <div className="space-y-2.5 rounded-xl border border-border/60 bg-background/50 p-4">
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {useSpanish
+                    ? "Soluciones y explicaciones de la unidad"
+                    : "Verified Unit Solutions & Explanations"}
+                </p>
+                <div className="space-y-2">
+                  {completedDrillSolutions.map((sol, idx) => (
+                    <div
+                      key={sol.drillId}
+                      className="rounded-lg border border-border/45 bg-card/40 p-3 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          Exercise {idx + 1}
+                        </span>
+                        <span
+                          className={cn(
+                            "font-mono text-[10px] font-semibold uppercase",
+                            sol.passed ? "text-emerald-300" : "text-amber-300"
+                          )}
+                        >
+                          {sol.passed ? "First-try pass" : "Review pattern"}
+                        </span>
+                      </div>
+                      <p className="mt-1 font-mono font-medium text-foreground">
+                        {sol.expectedDisplay}
+                      </p>
+                      <p className="mt-1 leading-relaxed text-muted-foreground">
+                        {useSpanish ? sol.explanationEs : sol.explanationEn}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Button asChild size="lg">

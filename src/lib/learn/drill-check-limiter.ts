@@ -2,11 +2,8 @@ const WINDOW_MS = 15 * 60 * 1000;
 const MAX_CHECKS_PER_WINDOW = 10;
 const MAX_TRACKED_KEYS = 5000;
 
-export const MAX_DRILL_ATTEMPTS_BEFORE_REVEAL = 3;
-
 interface AttemptBucket {
   timestamps: number[];
-  failedAttempts: number;
 }
 
 const buckets = new Map<string, AttemptBucket>();
@@ -31,10 +28,14 @@ function pruneStaleBuckets(now: number) {
 
 export interface DrillRateLimitResult {
   allowed: boolean;
-  attemptNumber: number;
   remainingInWindow: number;
 }
 
+/**
+ * Per-(userId, unitSlug, drillId) in-memory abuse brake for `/api/learn/check-drill`.
+ * Does NOT control answer disclosure (answers are only revealed after persistence
+ * in `/api/learn/complete`).
+ */
 export function consumeDrillCheckQuota(params: {
   userId: string;
   unitSlug: string;
@@ -45,14 +46,13 @@ export function consumeDrillCheckQuota(params: {
   pruneStaleBuckets(now);
 
   const key = `${params.userId}::${params.unitSlug}::${params.drillId}`;
-  const existing = buckets.get(key) ?? { timestamps: [], failedAttempts: 0 };
+  const existing = buckets.get(key) ?? { timestamps: [] };
   existing.timestamps = existing.timestamps.filter((ts) => now - ts < WINDOW_MS);
 
   if (existing.timestamps.length >= MAX_CHECKS_PER_WINDOW) {
     buckets.set(key, existing);
     return {
       allowed: false,
-      attemptNumber: existing.timestamps.length,
       remainingInWindow: 0,
     };
   }
@@ -62,7 +62,6 @@ export function consumeDrillCheckQuota(params: {
 
   return {
     allowed: true,
-    attemptNumber: existing.timestamps.length,
     remainingInWindow: Math.max(
       0,
       MAX_CHECKS_PER_WINDOW - existing.timestamps.length

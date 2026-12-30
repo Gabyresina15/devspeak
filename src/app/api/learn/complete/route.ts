@@ -73,18 +73,24 @@ export async function POST(request: Request) {
 
   // Server-authoritative drill grading (never trust client-supplied scores — SEC-02)
   let passedCount = 0;
-  for (const drill of unit.drills) {
+  const drillSolutions = unit.drills.map((drill) => {
     const submission = parsed.data.drillSubmissions[drill.id];
-    if (!submission) continue;
     const evalResult = evaluateFoundationDrill(drill, {
-      assembledTokens: submission.assembledTokens,
-      selectedOptionIndex: submission.selectedOptionIndex ?? null,
-      filledText: submission.filledText,
+      assembledTokens: submission?.assembledTokens,
+      selectedOptionIndex: submission?.selectedOptionIndex ?? null,
+      filledText: submission?.filledText,
     });
     if (evalResult.passed) {
       passedCount += 1;
     }
-  }
+    return {
+      drillId: drill.id,
+      passed: evalResult.passed,
+      expectedDisplay: evalResult.expectedDisplay,
+      explanationEs: drill.explanationEs,
+      explanationEn: drill.explanationEn,
+    };
+  });
 
   const gradedScore =
     unit.drills.length > 0
@@ -121,6 +127,7 @@ export async function POST(request: Request) {
     gradedScore,
     passedDrills: passedCount,
     totalDrills: unit.drills.length,
+    drillSolutions,
     reward,
   });
 }

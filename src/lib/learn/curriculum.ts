@@ -127,7 +127,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         instructionEs:
           "Tocá los bloques en orden para decir: «Hoy estoy trabajando en la API de login.» (Cuidado: sobra 1 palabra trampa).",
         instructionEn:
-          "Tap the blocks in order to say: 'Today I am working on the login API.' (1 distractor token included).",
+          "Tap the blocks in order to report that you are working on the login API today (1 distractor token included).",
         availableTokens: [
           "working",
           "Today",
@@ -177,7 +177,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         type: "guided_fill",
         instructionEs:
           "Completá los 3 espacios cortos para decir «Hoy estoy trabajando en...»:",
-        instructionEn: "Fill the 3 short words for 'Today ___ ___ ___ the dashboard':",
+        instructionEn: "Fill the missing words to report today's active focus:",
         sentenceBefore: "Today",
         sentenceAfter: "the new dashboard.",
         acceptedAnswers: [
@@ -277,7 +277,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         instructionEs:
           "Ordená la frase: «Ayer arreglé el bug y escribí un test.» (Sobra 1 verbo en presente).",
         instructionEn:
-          "Assemble: 'Yesterday I fixed the bug and wrote a test.' (1 present-tense distractor included).",
+          "Assemble a sentence reporting that you fixed the bug and wrote a test yesterday (1 present-tense distractor included).",
         availableTokens: [
           "fixed",
           "Yesterday",
@@ -444,7 +444,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         instructionEs:
           "Ordená el pedido amable: «¿Podrías revisar mi PR cuando tengas un minuto?» (Sobra 1 palabra).",
         instructionEn:
-          "Assemble: 'Could you look at my PR when you have a minute?' (1 distractor token).",
+          "Assemble a polite request asking a teammate to review your PR when they have a moment (1 distractor token).",
         availableTokens: [
           "Could",
           "you",
@@ -482,7 +482,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         type: "guided_fill",
         instructionEs:
           "Completá con las 2 palabras para decir «Estoy bloqueado con...»:",
-        instructionEn: "Fill the 2 words for 'I am ___ ___ the OAuth callback':",
+        instructionEn: "Fill the 2-word phrase to report a current blocker:",
         sentenceBefore: "Right now I am",
         sentenceAfter: "the OAuth callback.",
         acceptedAnswers: ["blocked on", "stuck on"],
@@ -577,7 +577,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         instructionEs:
           "Ordená la pregunta en pasado: «¿Revisaste los logs de error?» (Sobra 1 verbo con -ed).",
         instructionEn:
-          "Assemble: 'Did you check the error logs?' (1 distractor included).",
+          "Assemble a Past Simple question asking if a teammate checked the error logs (1 distractor included).",
         availableTokens: [
           "Did",
           "you",
@@ -614,7 +614,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         type: "guided_fill",
         instructionEs:
           "Completá las 2 palabras iniciales para preguntar en pasado («¿Probaste...?»):",
-        instructionEn: "Fill the 2 opening words ('___ ___ test the fix?'):",
+        instructionEn: "Fill the 2 opening words to form a Past Simple question:",
         sentenceBefore: "",
         sentenceAfter: "test the fix on mobile?",
         acceptedAnswers: ["did you"],
@@ -724,7 +724,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         instructionEs:
           "Armá la frase de live coding: «Si falta el valor en la caché, corremos la query.»",
         instructionEn:
-          "Assemble: 'If the value is missing in the cache, we run the query.'",
+          "Assemble a live-coding conditional explaining that you run the query whenever the cache value is missing.",
         availableTokens: [
           "If",
           "the",
@@ -877,7 +877,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         instructionEs:
           "Armá el resumen de PR: «Este PR evita envíos duplicados deshabilitando el botón.»",
         instructionEn:
-          "Assemble: 'This PR prevents duplicate submissions by disabling the button.'",
+          "Assemble a PR summary stating that disabling the button prevents duplicate submissions.",
         availableTokens: [
           "This",
           "PR",
@@ -911,7 +911,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         type: "guided_fill",
         instructionEs:
           "Completá para decir «Estoy totalmente de acuerdo con tu punto»:",
-        instructionEn: "Fill the verb for 'I completely ___ with your point':",
+        instructionEn: "Fill the verb expressing full alignment with a colleague's point:",
         sentenceBefore: "Thanks for flagging that — I completely",
         sentenceAfter: "with your point.",
         acceptedAnswers: ["agree"],
@@ -1024,7 +1024,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         type: "guided_fill",
         instructionEs:
           "Completá la preposición correcta de fecha límite («para el viernes a la tarde»):",
-        instructionEn: "Fill the deadline preposition ('___ Friday afternoon'):",
+        instructionEn: "Fill the preposition introducing a hard deadline:",
         sentenceBefore: "The hotfix should be live in production",
         sentenceAfter: "Friday afternoon.",
         acceptedAnswers: ["by"],
@@ -1039,7 +1039,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         instructionEs:
           "Armá el aviso proactivo: «Aviso rápido: esta tarea va a llevar un día extra.»",
         instructionEn:
-          "Assemble: 'Quick heads-up: this task will take one extra day.'",
+          "Assemble a proactive heads-up warning that a task will need one extra day.",
         availableTokens: [
           "Quick",
           "heads-up:",
@@ -1173,7 +1173,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         instructionEs:
           "Armá el paso de reproducción: «Cuando toco Guardar, la app se congela en vez de cerrar el modal.»",
         instructionEn:
-          "Assemble: 'When I tap Save, the app freezes instead of closing the modal.'",
+          "Assemble a reproduction step explaining that tapping Save freezes the app instead of closing the modal.",
         availableTokens: [
           "When",
           "I",
@@ -1212,7 +1212,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         type: "guided_fill",
         instructionEs:
           "Completá el verbo correcto para «la página no carga»:",
-        instructionEn: "Fill the correct verb ('the page fails to ___'):",
+        instructionEn: "Fill the verb describing a page that does not render:",
         sentenceBefore: "On slow 3G connections, the checkout page fails to",
         sentenceAfter: "within five seconds.",
         acceptedAnswers: ["load"],
@@ -1320,8 +1320,8 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         id: "a2-u7-d2",
         type: "guided_fill",
         instructionEs:
-          "Completá con «for» o «since» según corresponda («hace cuatro años»):",
-        instructionEn: "Fill 'for' or 'since' ('___ four years'):",
+          "Completá la preposición de duración para un período de cuatro años:",
+        instructionEn: "Fill the duration preposition for a four-year span:",
         sentenceBefore: "I have been building production web apps",
         sentenceAfter: "four years.",
         acceptedAnswers: ["for"],
@@ -1336,7 +1336,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         instructionEs:
           "Armá tu cierre de presentación: «Recientemente lancé una app full-stack con Supabase.»",
         instructionEn:
-          "Assemble: 'Recently I shipped a full-stack app with Supabase.'",
+          "Assemble a closing line mentioning that you recently shipped a full-stack Supabase app.",
         availableTokens: [
           "Recently",
           "I",
@@ -1463,8 +1463,9 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         id: "b1-u6-d2",
         type: "guided_fill",
         instructionEs:
-          "Completá en Present Perfect («Recién subí» → contracción + participio de push):",
-        instructionEn: "Complete with 've just pushed' / 'have just pushed':",
+          "Completá en Present Perfect para avisar que recién subiste el arreglo:",
+        instructionEn:
+          "Complete in Present Perfect to report a commit you pushed moments ago:",
         sentenceBefore: "I",
         sentenceAfter: "a new commit addressing your review comments.",
         acceptedAnswers: [
@@ -1484,7 +1485,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         instructionEs:
           "Armá: «Todavía no probamos el webhook con tráfico real.»",
         instructionEn:
-          "Assemble: 'We haven't tested the webhook under real traffic yet.'",
+          "Assemble a status update stating that the webhook has not been tested under real traffic yet.",
         availableTokens: [
           "We",
           "haven't",
@@ -1604,7 +1605,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         type: "guided_fill",
         instructionEs:
           "Completá con el verbo + preposición correcta para «Este servicio depende de Redis»:",
-        instructionEn: "Fill the verb + preposition ('This service ___ ___ Redis'):",
+        instructionEn: "Fill the verb + preposition expressing a hard runtime dependency:",
         sentenceBefore: "Our session middleware",
         sentenceAfter: "Redis availability.",
         acceptedAnswers: ["depends on", "relies on"],
@@ -1637,7 +1638,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         instructionEs:
           "Ordená la hipótesis: «Según los logs, parece un agotamiento del pool de conexiones.»",
         instructionEn:
-          "Assemble: 'Based on the logs, it looks like connection pool exhaustion.'",
+          "Assemble an incident hypothesis attributing the issue to connection pool exhaustion based on logs.",
         availableTokens: [
           "Based",
           "on",
@@ -1760,7 +1761,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         instructionEs:
           "Armá la explicación de arquitectura: «Por debajo, Postgres aplica RLS en cada consulta.»",
         instructionEn:
-          "Assemble: 'Under the hood, Postgres enforces RLS on every query.'",
+          "Assemble an architecture sentence explaining that Postgres enforces RLS internally on every query.",
         availableTokens: [
           "Under",
           "the",
@@ -1811,7 +1812,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         type: "guided_fill",
         instructionEs:
           "Completá la expresión idiomática para «por debajo / internamente» (3 palabras):",
-        instructionEn: "Fill the 3-word idiom for 'internally' ('___ ___ ___'):",
+        instructionEn: "Fill the 3-word idiom meaning 'internally':",
         sentenceBefore: "",
         sentenceAfter: ", Redis caches hot session lookups to reduce Postgres load.",
         acceptedAnswers: ["under the hood"],
@@ -1941,7 +1942,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         instructionEs:
           "Armá la frase de riesgo objetivo: «Sumar esto ahora pone en riesgo el lanzamiento del viernes.»",
         instructionEn:
-          "Assemble: 'Adding this now puts Friday's launch at risk.'",
+          "Assemble a neutral scope warning explaining that adding the feature now risks Friday's launch.",
         availableTokens: [
           "Adding",
           "Add",
@@ -2079,7 +2080,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         instructionEs:
           "Armá la pregunta diplomática de diseño: «¿Tendría sentido agrupar estas queries antes de mergear?»",
         instructionEn:
-          "Assemble: 'Would it make sense to batch these queries before merging?'",
+          "Assemble a diplomatic review question suggesting batching the queries before merging.",
         availableTokens: [
           "Would",
           "it",
@@ -2114,9 +2115,9 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         id: "b2-u8-d3",
         type: "guided_fill",
         instructionEs:
-          "Completá la frase para validar la postura del otro («I see where you're ___ ___»):",
+          "Completá la expresión diplomática para validar la postura de tu compañero:",
         instructionEn:
-          "Complete the diplomatic acknowledgment ('I see where you're ___ ___'):",
+          "Complete the 2-word diplomatic phrase acknowledging a teammate's perspective:",
         sentenceBefore: "I see where you're",
         sentenceAfter: "— one latency trade-off to watch out for is cold starts.",
         acceptedAnswers: ["coming from"],
@@ -2235,7 +2236,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         instructionEs:
           "Armá el cierre cuantificado: «Como resultado, redujimos la latencia en un cuarenta por ciento.»",
         instructionEn:
-          "Assemble: 'As a result, we cut latency by forty percent.'",
+          "Assemble a quantified STAR result stating that you cut latency by forty percent.",
         availableTokens: [
           "As",
           "a",
@@ -2268,7 +2269,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         type: "guided_fill",
         instructionEs:
           "Completá la preposición correcta para una mejora porcentual («redujimos errores en un 60%»):",
-        instructionEn: "Fill the percentage preposition ('reduced errors ___ 60%'):",
+        instructionEn: "Fill the preposition introducing a percentage magnitude:",
         sentenceBefore: "Adding strict schema validation reduced malformed payloads",
         sentenceAfter: "sixty percent.",
         acceptedAnswers: ["by"],
@@ -2385,7 +2386,7 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         instructionEs:
           "Armá el cierre asíncrono de alineación: «Salvo objeciones fuertes al cierre del día, avanzaremos con la Opción A.»",
         instructionEn:
-          "Assemble: 'Unless there are strong objections by EOD, we will proceed with Option A.'",
+          "Assemble an async lazy-consensus closing stating you will proceed with Option A unless strong objections arrive by EOD.",
         availableTokens: [
           "Unless",
           "there",
@@ -2426,9 +2427,9 @@ export const FOUNDATION_UNITS: readonly FoundationUnit[] = [
         id: "c1-u10-d3",
         type: "guided_fill",
         instructionEs:
-          "Completá el contraste ejecutivo («My main concern ___ latency — it's data isolation»):",
+          "Completá el verbo negativo para contrastar la prioridad arquitectónica real:",
         instructionEn:
-          "Complete the contrastive frame ('My main concern ___ latency — it's data isolation'):",
+          "Complete the negative verb to contrast the real architectural priority:",
         sentenceBefore: "My main concern",
         sentenceAfter: "latency — it's tenant data isolation.",
         acceptedAnswers: ["isn't", "is not"],

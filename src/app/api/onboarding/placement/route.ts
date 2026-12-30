@@ -207,7 +207,10 @@ export async function POST(request: Request) {
   const isAlreadyExamVerified =
     existingProfile?.cefr_level_source === "verified_exam";
 
+  let persistedLevel = finalLevel;
+
   if (isAlreadyExamVerified) {
+    persistedLevel = existingProfile.cefr_level ?? finalLevel;
     const { error: updateTrackError } = await admin
       .from("profiles")
       .update({
@@ -228,7 +231,7 @@ export async function POST(request: Request) {
       );
     }
   } else {
-    const { error: updateProfileError } = await admin
+    const { data: updatedProfile, error: updateProfileError } = await admin
       .from("profiles")
       .update({
         dev_role: input.devRole,
@@ -239,7 +242,9 @@ export async function POST(request: Request) {
         onboarding_completed: true,
       })
       .eq("id", user.id)
-      .neq("cefr_level_source", "verified_exam");
+      .neq("cefr_level_source", "verified_exam")
+      .select("cefr_level")
+      .maybeSingle();
 
     if (updateProfileError) {
       return NextResponse.json(
@@ -251,6 +256,32 @@ export async function POST(request: Request) {
         },
         { status: 500 }
       );
+    }
+
+    if (updatedProfile?.cefr_level) {
+      persistedLevel = updatedProfile.cefr_level;
+    } else {
+      // Lost race against a concurrent official exam certification: read and return the verified level
+      const { data: latestProfile, error: latestError } = await admin
+        .from("profiles")
+        .select("cefr_level")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (latestError) {
+        return NextResponse.json(
+          {
+            error: formatDbError(
+              "Failed to read persisted profile level",
+              latestError
+            ),
+          },
+          { status: 500 }
+        );
+      }
+
+      persistedLevel =
+        latestProfile?.cefr_level ?? existingProfile?.cefr_level ?? finalLevel;
     }
   }
 
@@ -331,9 +362,11 @@ export async function POST(request: Request) {
     );
   }
 
+  const persistedLevelMeta = CEFR_LEVEL_META[persistedLevel];
+
   return NextResponse.json({
     assessmentId: assessment.id,
-    assignedLevel: finalLevel,
+    assignedLevel: persistedLevel,
     overallScore,
     objectiveScore: objectiveSummary.percentage,
     objectiveCorrectCount: objectiveSummary.correctCount,
@@ -345,7 +378,7 @@ export async function POST(request: Request) {
     strengths: evaluation.strengths,
     priorityFocusAreas: evaluation.priorityFocusAreas,
     seededErrorsCount,
-    spanishSupportEnabled: levelMeta.spanishScaffoldingDefault,
+    spanishSupportEnabled: persistedLevelMeta.spanishScaffoldingDefault,
     evaluationMode,
     fallbackNotice,
     secretsRedacted,

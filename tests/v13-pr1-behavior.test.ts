@@ -4,6 +4,8 @@ import { resetDrillCheckLimiterForTests } from "@/lib/learn/drill-check-limiter"
 import { persistExtractedErrorsToVault } from "@/lib/srs/vault-service";
 
 const mockGetUser = vi.fn();
+const mockAdminRpc = vi.fn();
+const mockRecordEngagement = vi.fn();
 
 vi.mock("@/lib/supabase/env", () => ({
   getSupabaseEnv: () => ({
@@ -21,112 +23,83 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-import { POST as checkDrillPost } from "@/app/api/learn/check-drill/route";
+vi.mock("@/lib/supabase/admin", () => ({
+  isSupabaseAdminConfigured: () => true,
+  createSupabaseAdminClient: () => ({
+    rpc: mockAdminRpc,
+  }),
+}));
 
-function makeJsonRequest(body: unknown): Request {
-  return new Request("http://localhost:3000/api/learn/check-drill", {
+vi.mock("@/lib/engagement/service", () => ({
+  recordEngagementEvent: (...args: unknown[]) => mockRecordEngagement(...args),
+}));
+
+import { POST as checkDrillPost } from "@/app/api/learn/check-drill/route";
+import { POST as completeLearnPost } from "@/app/api/learn/complete/route";
+
+function makeJsonRequest(url: string, body: unknown): Request {
+  return new Request(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 }
 
-describe("PR 1 Behavioral Tests — /api/learn/check-drill & vault-service", () => {
+describe("PR 1 Behavioral Tests — check-drill, learn/complete & vault-service", () => {
   const sampleUnit = FOUNDATION_UNITS[0]!;
-  const guidedFillDrill = sampleUnit.drills.find((d) => d.type === "guided_fill")!;
+  const guidedFillDrill = sampleUnit.drills.find(
+    (d) => d.type === "guided_fill"
+  )!;
 
   beforeEach(() => {
     resetDrillCheckLimiterForTests();
     mockGetUser.mockReset();
+    mockAdminRpc.mockReset();
+    mockRecordEngagement.mockReset();
     mockGetUser.mockResolvedValue({
       data: { user: { id: "11111111-1111-4111-8111-111111111111" } },
     });
   });
 
   it("rejects empty or whitespace-only drill submissions with HTTP 400", async () => {
-    const resEmpty = await checkDrillPost(
-      makeJsonRequest({
-        unitSlug: sampleUnit.slug,
-        drillId: guidedFillDrill.id,
-        submission: {},
-      })
-    );
-    expect(resEmpty.status).toBe(400);
-
-    const resSpaces = await checkDrillPost(
-      makeJsonRequest({
-        unitSlug: sampleUnit.slug,
-        drillId: guidedFillDrill.id,
-        submission: { filledText: "   " },
-      })
-    );
-    expect(resSpaces.status).toBe(400);
-
-    const resEmptyTokens = await checkDrillPost(
-      makeJsonRequest({
-        unitSlug: sampleUnit.slug,
-        drillId: guidedFillDrill.id,
-        submission: { assembledTokens: [] },
-      })
-    );
-    expect(resEmptyTokens.status).toBe(400);
+    for (const badSubmission of [{}, { filledText: "   " }, { assembledTokens: [] }]) {
+      const res = await checkDrillPost(
+        makeJsonRequest("http://localhost:3000/api/learn/check-drill", {
+          unitSlug: sampleUnit.slug,
+          drillId: guidedFillDrill.id,
+          submission: badSubmission,
+        })
+      );
+      expect(res.status).toBe(400);
+    }
   });
 
-  it("does NOT leak expectedDisplay or explanations on early wrong attempts, reveals on final attempt or pass", async () => {
-    // Attempt 1 (wrong): must NOT expose expectedDisplay or explanations
-    const res1 = await checkDrillPost(
-      makeJsonRequest({
-        unitSlug: sampleUnit.slug,
-        drillId: guidedFillDrill.id,
-        submission: { filledText: "definitely wrong answer" },
-      })
-    );
-    expect(res1.status).toBe(200);
-    const body1 = (await res1.json()) as Record<string, unknown>;
-    expect(body1.passed).toBe(false);
-    expect(body1.attemptNumber).toBe(1);
-    expect(body1.expectedDisplay).toBeUndefined();
-    expect(body1.explanationEn).toBeUndefined();
-    expect(body1.explanationEs).toBeUndefined();
-
-    // Attempt 2 (wrong): still must NOT expose expectedDisplay
-    const res2 = await checkDrillPost(
-      makeJsonRequest({
-        unitSlug: sampleUnit.slug,
-        drillId: guidedFillDrill.id,
-        submission: { filledText: "still wrong" },
-      })
-    );
-    expect(res2.status).toBe(200);
-    const body2 = (await res2.json()) as Record<string, unknown>;
-    expect(body2.passed).toBe(false);
-    expect(body2.attemptNumber).toBe(2);
-    expect(body2.expectedDisplay).toBeUndefined();
-
-    // Attempt 3 (final wrong attempt): reveals expectedDisplay & explanation
-    const res3 = await checkDrillPost(
-      makeJsonRequest({
-        unitSlug: sampleUnit.slug,
-        drillId: guidedFillDrill.id,
-        submission: { filledText: "third wrong attempt" },
-      })
-    );
-    expect(res3.status).toBe(200);
-    const body3 = (await res3.json()) as Record<string, unknown>;
-    expect(body3.passed).toBe(false);
-    expect(body3.attemptNumber).toBe(3);
-    expect(typeof body3.expectedDisplay).toBe("string");
-    expect(typeof body3.explanationEn).toBe("string");
-  });
-
-  it("reveals expectedDisplay immediately on a correct answer and enforces per-user-per-drill rate limit (429)", async () => {
+  it("returns strictly { passed } on every check-drill attempt (never exposes expectedDisplay) and enforces 429 rate limit", async () => {
     const correctAnswer =
       guidedFillDrill.type === "guided_fill"
         ? guidedFillDrill.acceptedAnswers[0]!
         : "";
 
+    // Wrong attempts 1..4 must NEVER expose expectedDisplay or explanations
+    for (let i = 0; i < 4; i++) {
+      const res = await checkDrillPost(
+        makeJsonRequest("http://localhost:3000/api/learn/check-drill", {
+          unitSlug: sampleUnit.slug,
+          drillId: guidedFillDrill.id,
+          submission: { filledText: `wrong attempt ${i}` },
+        })
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body).toEqual({ passed: false });
+      expect(body.expectedDisplay).toBeUndefined();
+      expect(body.explanationEn).toBeUndefined();
+      expect(body.explanationEs).toBeUndefined();
+    }
+
+    // Correct attempt also returns strictly { passed: true } without expectedDisplay
     const passRes = await checkDrillPost(
-      makeJsonRequest({
+      makeJsonRequest("http://localhost:3000/api/learn/check-drill", {
         unitSlug: sampleUnit.slug,
         drillId: guidedFillDrill.id,
         submission: { filledText: correctAnswer },
@@ -134,29 +107,102 @@ describe("PR 1 Behavioral Tests — /api/learn/check-drill & vault-service", () 
     );
     expect(passRes.status).toBe(200);
     const passBody = (await passRes.json()) as Record<string, unknown>;
-    expect(passBody.passed).toBe(true);
-    expect(passBody.expectedDisplay).toBe(correctAnswer);
+    expect(passBody).toEqual({ passed: true });
+    expect(passBody.expectedDisplay).toBeUndefined();
 
-    // Exhaust the 10-attempt rate-limit window
-    for (let i = 0; i < 9; i++) {
+    // Remaining 5 checks succeed; 11th triggers abuse brake (429)
+    for (let i = 0; i < 5; i++) {
       const r = await checkDrillPost(
-        makeJsonRequest({
+        makeJsonRequest("http://localhost:3000/api/learn/check-drill", {
           unitSlug: sampleUnit.slug,
           drillId: guidedFillDrill.id,
-          submission: { filledText: "probe" },
+          submission: { filledText: `probe ${i}` },
         })
       );
       expect(r.status).toBe(200);
     }
 
     const rateLimitedRes = await checkDrillPost(
-      makeJsonRequest({
+      makeJsonRequest("http://localhost:3000/api/learn/check-drill", {
         unitSlug: sampleUnit.slug,
         drillId: guidedFillDrill.id,
         submission: { filledText: "probe 11" },
       })
     );
     expect(rateLimitedRes.status).toBe(429);
+  });
+
+  it("reveals drillSolutions (with expectedDisplay) ONLY from /api/learn/complete after persistence succeeds", async () => {
+    mockAdminRpc.mockResolvedValue({
+      data: {
+        id: "22222222-2222-4222-8222-222222222222",
+        user_id: "11111111-1111-4111-8111-111111111111",
+        unit_slug: sampleUnit.slug,
+        cefr_band: sampleUnit.cefrBand,
+        drill_score: 0,
+        attempts_count: 1,
+      },
+      error: null,
+    });
+    mockRecordEngagement.mockResolvedValue({ xpEarned: 25 });
+
+    const res = await completeLearnPost(
+      makeJsonRequest("http://localhost:3000/api/learn/complete", {
+        unitSlug: sampleUnit.slug,
+        drillSubmissions: {
+          [guidedFillDrill.id]: { filledText: "wrong" },
+        },
+      })
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      gradedScore: number;
+      drillSolutions: {
+        drillId: string;
+        passed: boolean;
+        expectedDisplay: string;
+        explanationEn: string;
+      }[];
+    };
+    expect(mockAdminRpc).toHaveBeenCalledWith(
+      "record_lesson_completion_server",
+      expect.objectContaining({
+        p_user_id: "11111111-1111-4111-8111-111111111111",
+        p_unit_slug: sampleUnit.slug,
+        p_drill_score: 0,
+      })
+    );
+    expect(body.drillSolutions).toHaveLength(sampleUnit.drills.length);
+    const fillSol = body.drillSolutions.find(
+      (s) => s.drillId === guidedFillDrill.id
+    );
+    expect(fillSol?.passed).toBe(false);
+    expect(fillSol?.expectedDisplay).toBeTruthy();
+    expect(fillSol?.explanationEn).toBeTruthy();
+  });
+
+  it("ensures no client drill instruction leaks its accepted answer or exact target sentence", () => {
+    for (const unit of FOUNDATION_UNITS) {
+      for (const drill of unit.drills) {
+        if (drill.type === "token_assembly") {
+          const exactTarget = drill.expectedTokens.join(" ").toLowerCase();
+          expect(
+            drill.instructionEn.toLowerCase(),
+            `${drill.id} instructionEn must not quote exact target sentence`
+          ).not.toContain(exactTarget);
+        }
+        if (drill.type === "guided_fill") {
+          for (const ans of drill.acceptedAnswers) {
+            if (ans.length >= 4) {
+              expect(
+                drill.instructionEn.toLowerCase(),
+                `${drill.id} instructionEn must not contain accepted answer "${ans}"`
+              ).not.toContain(ans.toLowerCase());
+            }
+          }
+        }
+      }
+    }
   });
 
   it("vault-service invokes upsert_error_vault_item_server with p_user_id and propagates RPC errors", async () => {
@@ -202,11 +248,13 @@ describe("PR 1 Behavioral Tests — /api/learn/check-drill & vault-service", () 
     expect(saved).toHaveLength(1);
     expect(saved[0]?.isRecurring).toBe(true);
 
-    // When RPC fails, persistExtractedErrorsToVault MUST throw (never silently swallow)
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const mockRpcFailure = vi.fn().mockResolvedValue({
       data: null,
-      error: { code: "42501", message: "permission denied for table error_vault_items" },
+      error: {
+        code: "42501",
+        message: "permission denied for table error_vault_items",
+      },
     });
 
     await expect(
