@@ -22,6 +22,8 @@ export interface ExamAttemptHistoryRow {
   blockingSkills: string[];
   speakingModality: "voice" | "text";
   cooldownUntil: string | null;
+  publicShareToken: string | null;
+  isPublicShared: boolean;
   createdAt: string;
 }
 
@@ -145,6 +147,8 @@ export async function loadUserExamContext(params: {
       blockingSkills: a.blocking_skills ?? [],
       speakingModality: a.speaking_modality,
       cooldownUntil: a.cooldown_until,
+      publicShareToken: a.public_share_token ?? null,
+      isPublicShared: Boolean(a.is_public_shared),
       createdAt: a.created_at,
     })
   );

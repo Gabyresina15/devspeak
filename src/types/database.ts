@@ -514,6 +514,8 @@ export type Database = {
           speaking_modality: InputModality;
           cooldown_until: string | null;
           diagnostic_report: Json;
+          public_share_token: string;
+          is_public_shared: boolean;
           created_at: string;
         };
         Insert: {
@@ -532,10 +534,27 @@ export type Database = {
           speaking_modality?: InputModality;
           cooldown_until?: string | null;
           diagnostic_report?: Json;
+          public_share_token?: string;
+          is_public_shared?: boolean;
           created_at?: string;
         };
         Update: {
           diagnostic_report?: Json;
+          is_public_shared?: boolean;
+        };
+        Relationships: [];
+      };
+      app_founders: {
+        Row: {
+          user_id: string;
+          granted_at: string;
+        };
+        Insert: {
+          user_id: string;
+          granted_at?: string;
+        };
+        Update: {
+          granted_at?: string;
         };
         Relationships: [];
       };
@@ -596,6 +615,40 @@ export type Database = {
           out_blocking_skills: string[];
           out_cooldown_until: string | null;
         }[];
+      };
+      toggle_exam_certificate_sharing: {
+        Args: {
+          p_attempt_id: string;
+          p_shared: boolean;
+        };
+        Returns: {
+          out_attempt_id: string;
+          out_is_public_shared: boolean;
+          out_public_share_token: string;
+        }[];
+      };
+      get_public_verified_certificate: {
+        Args: {
+          p_share_token: string;
+        };
+        Returns: {
+          certificate_code: string;
+          holder_name: string;
+          dev_role: DevRole;
+          from_level: CefrLevel;
+          certified_level: CefrLevel;
+          reading_score: number;
+          listening_score: number;
+          writing_score: number;
+          speaking_score: number;
+          overall_score: number;
+          ef_set_equivalent: number;
+          issued_at: string;
+        }[];
+      };
+      get_founder_dashboard_pulse: {
+        Args: Record<string, never>;
+        Returns: Json;
       };
       consume_daily_quota: {
         Args: {

@@ -100,6 +100,12 @@ export function SimulatorWorkspace({
   const speechCaps = useBrowserSpeechCapabilities();
 
   const [startingId, setStartingId] = React.useState<string | null>(null);
+  const [customModeOpen, setCustomModeOpen] = React.useState<boolean>(false);
+  const [customContextDraft, setCustomContextDraft] =
+    React.useState<string>("");
+  const [activeCodeSnippet, setActiveCodeSnippet] = React.useState<
+    string | null
+  >(null);
   const [sendingTurn, setSendingTurn] = React.useState(false);
   const [completingSession, setCompletingSession] = React.useState(false);
   const [errorBanner, setErrorBanner] = React.useState<string | null>(null);
@@ -130,11 +136,20 @@ export function SimulatorWorkspace({
       const response = await fetch("/api/simulator/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scenarioId: scenario.id }),
+        body: JSON.stringify({
+          scenarioId: scenario.id,
+          customContext:
+            customContextDraft.trim().length >= 12
+              ? customContextDraft.trim()
+              : null,
+        }),
       });
 
       const payload = (await response.json()) as {
         sessionId?: string;
+        scenarioTitle?: string;
+        codeSnippet?: string | null;
+        secretsRedacted?: boolean;
         openingMessage?: string;
         initialScaffolding?: LlmScaffolding | null;
         initialProgressiveHints?: LlmProgressiveHints | null;
@@ -146,7 +161,16 @@ export function SimulatorWorkspace({
         return;
       }
 
-      setSelectedScenario(scenario);
+      setSelectedScenario({
+        ...scenario,
+        title: payload.scenarioTitle ?? scenario.title,
+      });
+      setActiveCodeSnippet(payload.codeSnippet ?? scenario.codeSnippet ?? null);
+      if (payload.secretsRedacted) {
+        setFallbackBanner(
+          "Detected and redacted credential-like tokens from your real-work briefing before saving."
+        );
+      }
       setActiveSessionId(payload.sessionId);
       sessionStartMsRef.current = getCurrentTimestampMs();
       setActiveScaffolding(payload.initialScaffolding ?? null);
@@ -344,6 +368,7 @@ export function SimulatorWorkspace({
     browserSpeechProvider.stopTts();
     setActiveSessionId(null);
     setSelectedScenario(null);
+    setActiveCodeSnippet(null);
     setTurns([]);
     setSessionReport(null);
     setActiveScaffolding(null);
@@ -465,16 +490,92 @@ export function SimulatorWorkspace({
   if (!activeSessionId || !selectedScenario) {
     return (
       <div className="space-y-6">
-        <header>
-          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-            Remote Work Simulator
-          </h1>
-          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            {spanishSupport
-              ? "Elegí un escenario para practicar en modo foco con repreguntas en vivo y captura automática al Error Vault."
-              : "Select an engineering scenario to enter distraction-free roleplay calibrated to your CEFR band."}
-          </p>
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+              Remote Work Simulator
+            </h1>
+            <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+              {spanishSupport
+                ? "Elegí un escenario estándar o pegá tus commits / PR / oferta laboral real para ensayar tu reunión de mañana."
+                : "Select a scenario or attach your real Git commits, PR summary, or target Job Description for 1:1 transfer."}
+            </p>
+          </div>
+
+          <Button
+            type="button"
+            variant={
+              customModeOpen || customContextDraft.trim().length >= 12
+                ? "default"
+                : "outline"
+            }
+            size="sm"
+            onClick={() => setCustomModeOpen((prev) => !prev)}
+          >
+            <Code2 className="h-3.5 w-3.5" />
+            {customContextDraft.trim().length >= 12
+              ? "Real-Work Context Armed"
+              : "Prep My Real Work / Interview"}
+          </Button>
         </header>
+
+        {customModeOpen && (
+          <div className="space-y-3 rounded-xl border border-primary/35 bg-card/55 p-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-primary">
+                Transfer-Appropriate Processing • Bring Your Real Context
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCustomContextDraft(
+                      "Yesterday's commits:\n- fix(auth): handle expired refresh token on Safari\n- test(checkout): add idempotency check\nToday's goal: deploy v1.8 to staging.\nBlocker: waiting on webhook signing secret from DevOps."
+                    )
+                  }
+                  className="rounded border border-border/70 bg-background/60 px-2 py-0.5 font-mono text-[10px] text-muted-foreground hover:text-foreground"
+                >
+                  + Standup Commits Sample
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCustomContextDraft(
+                      "Role: Senior Full-Stack Engineer (Remote US).\nStack: Next.js, TypeScript, PostgreSQL, AWS.\nRequirements: own end-to-end features, optimize slow SQL queries, collaborate asynchronously across time zones."
+                    )
+                  }
+                  className="rounded border border-border/70 bg-background/60 px-2 py-0.5 font-mono text-[10px] text-muted-foreground hover:text-foreground"
+                >
+                  + Job Description Sample
+                </button>
+                {customContextDraft && (
+                  <button
+                    type="button"
+                    onClick={() => setCustomContextDraft("")}
+                    className="rounded border border-border/70 px-2 py-0.5 font-mono text-[10px] text-red-300 hover:bg-red-500/10"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <Textarea
+              rows={4}
+              maxLength={2400}
+              value={customContextDraft}
+              onChange={(e) => setCustomContextDraft(e.target.value)}
+              placeholder={
+                spanishSupport
+                  ? "Pegá acá tus commits reales (`git log --oneline -5`), resumen de tu PR o los requisitos de la oferta laboral en inglés/español y luego tocá cualquier tarjeta abajo..."
+                  : "Paste your real `git log --oneline -5`, PR summary, or target Job Description here, then click any scenario card below..."
+              }
+              className="font-mono text-xs"
+            />
+
+            <SecretSafetyNotice showSpanish={spanishSupport} />
+          </div>
+        )}
 
         {errorBanner && (
           <p className="flex items-center gap-1.5 text-xs text-red-300">
@@ -620,18 +721,18 @@ export function SimulatorWorkspace({
 
       <RewardToast reward={latestReward} />
 
-      {/* Clean Code Diff / Log Artifact without Card Chrome */}
-      {selectedScenario.codeSnippet && (
+      {/* Clean Code Diff / Real-Work Context Artifact without Card Chrome */}
+      {activeCodeSnippet && (
         <details
           open
           className="group rounded-xl border border-border/55 bg-zinc-950/90 text-xs"
         >
           <summary className="flex cursor-pointer items-center gap-2 px-3.5 py-2 font-medium text-muted-foreground select-none hover:text-foreground">
             <Code2 className="h-3.5 w-3.5 text-primary" />
-            <span>Reference Code Diff / Log Context</span>
+            <span>Reference Code / Real-Work Briefing</span>
           </summary>
           <pre className="overflow-x-auto border-t border-border/45 p-3.5 font-mono text-xs leading-relaxed text-zinc-200">
-            <code>{selectedScenario.codeSnippet}</code>
+            <code>{activeCodeSnippet}</code>
           </pre>
         </details>
       )}

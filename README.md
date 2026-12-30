@@ -15,7 +15,7 @@
 
 It is engineered around two non-negotiable mandates:
 1. **Real Daily Acquisition Tool (SLA-Backed)**: Combines Paul Nation's *Four Strands* and Robert DeKeyser's *Skill Acquisition Theory*—starting beginners from zero in a 16-unit **Guided Learning Path (`/learn`, `A1→C1`)**, **Blind Listening & Call Comprehension Lab (`/listening`)**, and **Dynamic Error-Vault Remediation Micro-Lessons**, transferring into live roleplays, 3-tier async rewrites, 15s shadowing + 60s speaking drills, interleaved **SM-2 Spaced Repetition**, and **Non-Compensatory 4-Skill CEFR Promotion Exams (`/exam`)**.
-2. **Auditable Production Portfolio Piece**: Zero-login **Live Pedagogical Preview** on `/`, Linear/Vercel minimal Focus-Mode App Shell (`Ctrl/Cmd + K` Command Palette), strict TypeScript (`strict: true`, zero `any`), `ENABLE + FORCE ROW LEVEL SECURITY` across all 12 PostgreSQL tables, global + per-minute AI cost protection, strict CSP headers, 1-click GDPR account deletion, private in-app feedback, and Vitest test coverage.
+2. **Auditable Production Portfolio Piece**: Zero-login **Live Pedagogical Preview** on `/`, opt-in **Verifiable LinkedIn CEFR Certificates (`/verify/[token]`)**, installable **PWA (`manifest.webmanifest`)**, Linear/Vercel minimal Focus-Mode App Shell (`Ctrl/Cmd + K`), strict TypeScript (`strict: true`, zero `any`), `ENABLE + FORCE ROW LEVEL SECURITY` across all 13 PostgreSQL tables, global + per-minute AI cost protection, strict CSP headers, 1-click GDPR account deletion, private founder pulse, and Vitest test coverage.
 
 ---
 
@@ -68,9 +68,9 @@ flowchart TD
 
 ---
 
-## Database Schema, Migrations & Forced RLS (`0001`–`0009`)
+## Database Schema, Migrations & Forced RLS (`0001`–`0010`)
 
-All **12 PostgreSQL tables** in [`supabase/migrations/`](./supabase/migrations) enforce `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, least-privilege table/column `GRANT`s, and zero `TRUNCATE`/`REFERENCES`/`TRIGGER` privileges for `anon` or `authenticated`:
+All **13 PostgreSQL tables** in [`supabase/migrations/`](./supabase/migrations) enforce `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, least-privilege table/column `GRANT`s, and zero `TRUNCATE`/`REFERENCES`/`TRIGGER` privileges for `anon` or `authenticated`:
 
 1. [`0001_initial_schema.sql`](./supabase/migrations/0001_initial_schema.sql): Domain enums, 7 baseline tables, indexes, triggers, atomic RPCs, and RLS policies.
 2. [`0002_fix_grants_and_rls.sql`](./supabase/migrations/0002_fix_grants_and_rls.sql): Idempotent least-privilege `GRANT`/`REVOKE` enforcement and profile backfill.
@@ -86,6 +86,7 @@ All **12 PostgreSQL tables** in [`supabase/migrations/`](./supabase/migrations) 
 7. [`0007_revoke_excess_table_privileges.sql`](./supabase/migrations/0007_revoke_excess_table_privileges.sql): Strips Supabase default `TRUNCATE`, `REFERENCES`, and `TRIGGER` privileges across all tables.
 8. [`0008_cefr_promotion_exams.sql`](./supabase/migrations/0008_cefr_promotion_exams.sql): Read-only `cefr_exam_attempts` table + `record_cefr_exam_attempt` `SECURITY DEFINER` RPC enforcing +1 CEFR step progression, longitudinal anti-cramming Mastery Gates (≥ 5 distinct practice days), 48-hour failure cooldown, non-compensatory 4-skill floors (`overall ≥ 75`, `reading ≥ 70`, `listening/writing/speaking ≥ 65`), and atomic profile promotion.
 9. [`0009_cognitive_accelerator.sql`](./supabase/migrations/0009_cognitive_accelerator.sql): FSRS-4.5 DSR memory state (`fsrs_stability`, `fsrs_difficulty`) + Metcalfe `hypercorrection_count` & `confidence_level` telemetry, active FSRS scheduling on `saved_chunks`, and Gollwitzer `If → Then` habit triggers (`study_trigger_if`, `study_trigger_then`) with column-level `profiles` privileges.
+10. [`0010_real_work_certificates_and_founder.sql`](./supabase/migrations/0010_real_work_certificates_and_founder.sql): Opt-in verifiable public CEFR credentials (`toggle_exam_certificate_sharing`, `get_public_verified_certificate`) for LinkedIn sharing without exposing private rows/emails, plus locked `app_founders` table and `get_founder_dashboard_pulse()` RPC.
 
 ---
 
@@ -116,7 +117,7 @@ All **12 PostgreSQL tables** in [`supabase/migrations/`](./supabase/migrations) 
 ```bash
 npm install
 cp .env.example .env.local
-# Apply supabase/migrations/0001..0009 in Supabase SQL Editor
+# Apply supabase/migrations/0001..0010 in Supabase SQL Editor
 npx tsc --noEmit
 npm run lint
 npm test

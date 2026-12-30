@@ -49,6 +49,7 @@ interface ExamWorkspaceProps {
 type ExamStep = "reading" | "listening" | "writing" | "speaking";
 
 interface ExamSubmissionResult {
+  attemptId: string | null;
   fromLevel: CefrLevel;
   targetLevel: CefrLevel;
   passed: boolean;
@@ -108,6 +109,48 @@ export function ExamWorkspace({
   const [submitting, setSubmitting] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<ExamSubmissionResult | null>(null);
+  const [sharingBusyId, setSharingBusyId] = React.useState<string | null>(null);
+  const [sharedUrlsByAttempt, setSharedUrlsByAttempt] = React.useState<
+    Record<string, string | null>
+  >(() => {
+    const map: Record<string, string | null> = {};
+    for (const att of pastAttempts) {
+      if (att.isPublicShared && att.publicShareToken) {
+        map[att.id] = `/verify/${att.publicShareToken}`;
+      }
+    }
+    return map;
+  });
+
+  async function handleToggleCertificateShare(
+    attemptId: string,
+    nextShared: boolean
+  ) {
+    setSharingBusyId(attemptId);
+    try {
+      const res = await fetch("/api/exam/share", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ attemptId, shared: nextShared }),
+      });
+      const payload = (await res.json()) as {
+        isPublicShared?: boolean;
+        verifyPath?: string;
+        error?: string;
+      };
+      if (res.ok && payload.verifyPath) {
+        setSharedUrlsByAttempt((prev) => ({
+          ...prev,
+          [attemptId]: payload.isPublicShared ? payload.verifyPath! : null,
+        }));
+        router.refresh();
+      } else if (payload.error) {
+        setErrorMsg(payload.error);
+      }
+    } finally {
+      setSharingBusyId(null);
+    }
+  }
 
   const cancelAudioRef = React.useRef(false);
   const sttRef = React.useRef<SttSessionController | null>(null);
@@ -380,6 +423,35 @@ export function ExamWorkspace({
           <Button asChild>
             <Link href="/dashboard">Return to Dashboard</Link>
           </Button>
+          {result.passed && result.attemptId && (
+            <>
+              {sharedUrlsByAttempt[result.attemptId] ? (
+                <Button asChild variant="outline">
+                  <Link
+                    href={sharedUrlsByAttempt[result.attemptId]!}
+                    target="_blank"
+                  >
+                    Open Public LinkedIn Certificate
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </Link>
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={sharingBusyId === result.attemptId}
+                  onClick={() =>
+                    void handleToggleCertificateShare(result.attemptId!, true)
+                  }
+                >
+                  {sharingBusyId === result.attemptId && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  Generate Public LinkedIn Certificate
+                </Button>
+              )}
+            </>
+          )}
           {result.passed && (
             <Button asChild variant="outline">
               <a
@@ -945,9 +1017,50 @@ export function ExamWorkspace({
                       : ""}
                   </p>
                 </div>
-                <span className="font-mono text-[11px] text-muted-foreground">
-                  {att.createdAt.slice(0, 10)}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {att.passed && (
+                    <>
+                      {sharedUrlsByAttempt[att.id] ? (
+                        <>
+                          <Link
+                            href={sharedUrlsByAttempt[att.id]!}
+                            target="_blank"
+                            className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 font-mono text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20"
+                          >
+                            Verified Link
+                            <ExternalLink className="h-3 w-3" />
+                          </Link>
+                          <button
+                            type="button"
+                            disabled={sharingBusyId === att.id}
+                            onClick={() =>
+                              void handleToggleCertificateShare(att.id, false)
+                            }
+                            className="text-[11px] text-muted-foreground hover:text-foreground"
+                          >
+                            Unpublish
+                          </button>
+                        </>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={sharingBusyId === att.id}
+                          onClick={() =>
+                            void handleToggleCertificateShare(att.id, true)
+                          }
+                          className="h-7 text-[11px]"
+                        >
+                          Share on LinkedIn
+                        </Button>
+                      )}
+                    </>
+                  )}
+                  <span className="font-mono text-[11px] text-muted-foreground">
+                    {att.createdAt.slice(0, 10)}
+                  </span>
+                </div>
               </div>
             ))}
           </div>

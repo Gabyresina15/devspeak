@@ -27,7 +27,7 @@ const SECRET_REDACTION_RULES: readonly SecretRule[] = [
   {
     category: "api_token_prefix",
     pattern:
-      /\b(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|sb_secret_[A-Za-z0-9_-]{16,}|sbp_[a-f0-9]{20,}|LLM_\d{6,}_[A-Za-z0-9_-]{16,}|vcp_[A-Za-z0-9]{20,}|https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9\/]+|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,})\b/g,
+      /\b(?:sk-[A-Za-z0-9_-]{16,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|sb_secret_[A-Za-z0-9_-]{16,}|sbp_[a-f0-9]{20,}|LLM_\d{6,}_[A-Za-z0-9_-]{16,}|vcp_[A-Za-z0-9]{20,}|https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9\/]+|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,})\b/g,
     replacement: "[REDACTED_API_TOKEN]",
   },
   {
@@ -43,7 +43,7 @@ const SECRET_REDACTION_RULES: readonly SecretRule[] = [
   {
     category: "dotenv_secret",
     pattern:
-      /\b([A-Z][A-Z0-9_]*(?:API_KEY|SECRET|TOKEN|PASSWORD|PRIVATE_KEY|ACCESS_KEY|CLIENT_SECRET|SERVICE_ROLE_KEY|DATABASE_URL))\s*=\s*(['"]?)[^\s'"]{8,}\2/gi,
+      /\b([A-Z][A-Z0-9_]*(?:API_KEY|SECRET_KEY|SIGNING_SECRET|SECRET|TOKEN|PASSWORD|PRIVATE_KEY|ACCESS_KEY|CLIENT_SECRET|SERVICE_ROLE_KEY|DATABASE_URL))\s*=\s*(['"]?)[^\s'"]{8,}\2/gi,
     replacement: "$1=[REDACTED_SECRET]",
   },
 ];

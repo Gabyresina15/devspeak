@@ -8,6 +8,7 @@ import {
   getSimulatorScenarios,
 } from "@/lib/simulator/scenarios";
 import { getCefrBand } from "@/lib/ai/cefr-matrix";
+import { inspectAndRedactSecrets } from "@/lib/ai/guardrails";
 
 export async function POST(request: Request) {
   if (!getSupabaseEnv().isConfigured) {
@@ -68,7 +69,26 @@ export async function POST(request: Request) {
     );
   }
 
-  const openingText = getOpeningMessageForLevel(scenario, profile.cefr_level);
+  const rawCustom = parsed.data.customContext?.trim() ?? "";
+  const redactedCustom =
+    rawCustom.length >= 12 ? inspectAndRedactSecrets(rawCustom) : null;
+  const sanitizedCustomContext = redactedCustom?.sanitizedText ?? null;
+
+  const baseOpeningText = getOpeningMessageForLevel(
+    scenario,
+    profile.cefr_level
+  );
+  const openingText = sanitizedCustomContext
+    ? profile.cefr_level === "A1" || profile.cefr_level === "A2"
+      ? `Hi! I reviewed your real work notes before our call. Tell me in simple English: what did you work on, and what is your main focus or blocker right now?`
+      : `Thanks for sharing your real context ahead of our sync—I just reviewed it. Walk me through the highest-priority piece first and any key trade-offs or blockers we should align on.`
+    : baseOpeningText;
+
+  const effectiveSnippet = sanitizedCustomContext ?? scenario.codeSnippet;
+  const scenarioTitle = sanitizedCustomContext
+    ? `${scenario.title} (Custom Real-Work)`
+    : scenario.title;
+
   const band = getCefrBand(profile.cefr_level);
   const initialScaffolding =
     band === "foundation" || profile.spanish_support_enabled
@@ -96,11 +116,12 @@ export async function POST(request: Request) {
       module: scenario.module,
       cefr_level_at_session: profile.cefr_level,
       dev_role_at_session: profile.dev_role,
-      scenario_title: scenario.title,
+      scenario_title: scenarioTitle,
       scenario_prompt: {
         scenarioId: scenario.id,
         interlocutorRole: scenario.interlocutorRole,
-        codeSnippet: scenario.codeSnippet,
+        codeSnippet: effectiveSnippet,
+        customContext: sanitizedCustomContext,
       },
       status: "active",
     })
@@ -138,9 +159,11 @@ export async function POST(request: Request) {
   return NextResponse.json({
     sessionId: session.id,
     module: scenario.module,
-    scenarioTitle: scenario.title,
+    scenarioTitle,
     interlocutorRole: scenario.interlocutorRole,
-    codeSnippet: scenario.codeSnippet,
+    codeSnippet: effectiveSnippet,
+    customContext: sanitizedCustomContext,
+    secretsRedacted: Boolean(redactedCustom?.hasRedactions),
     openingMessage: openingText,
     initialScaffolding,
     initialProgressiveHints,

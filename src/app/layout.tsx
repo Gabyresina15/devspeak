@@ -30,6 +30,11 @@ export const metadata: Metadata = {
   description:
     "CEFR-adaptive (A1–C2) English communication simulator, 3-tier async writing lab, guided oral drills, and SM-2 spaced-repetition Error Vault built for software engineers in global teams.",
   applicationName: "DevSpeak",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "DevSpeak",
+  },
   keywords: [
     "technical english for software engineers",
     "CEFR english simulator",

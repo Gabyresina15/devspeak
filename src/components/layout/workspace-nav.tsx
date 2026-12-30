@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Activity,
   Award,
   BookOpen,
   BrainCircuit,
@@ -36,6 +37,7 @@ interface WorkspaceNavProps {
   streakFreezeAvailable: boolean;
   weeklyXp: number;
   weeklyXpGoal: number;
+  isFounder?: boolean;
 }
 
 interface NavModuleItem {
@@ -65,6 +67,7 @@ export function WorkspaceNav({
   streakFreezeAvailable,
   weeklyXp,
   weeklyXpGoal,
+  isFounder = false,
 }: WorkspaceNavProps) {
   const pathname = usePathname();
   const [commandOpen, setCommandOpen] = React.useState(false);
@@ -222,7 +225,21 @@ export function WorkspaceNav({
           })}
         </nav>
 
-        <div className="px-3 pb-1">
+        <div className="space-y-1 px-3 pb-1">
+          {isFounder && (
+            <Link
+              href="/founder"
+              className={cn(
+                "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors",
+                isRouteActive("/founder")
+                  ? "bg-emerald-500/15 font-medium text-emerald-300"
+                  : "text-muted-foreground hover:bg-white/[0.04] hover:text-foreground"
+              )}
+            >
+              <Activity className="h-3.5 w-3.5 text-emerald-400" />
+              <span>Founder Pulse</span>
+            </Link>
+          )}
           <FeedbackButton />
         </div>
 

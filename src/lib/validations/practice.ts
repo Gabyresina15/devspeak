@@ -11,6 +11,13 @@ export const SimulatorModuleSchema = z.enum([
 
 export const SimulatorStartSchema = z.object({
   scenarioId: z.string().trim().min(1).max(80),
+  customContext: z
+    .string()
+    .trim()
+    .max(2400, "Keep your real-work briefing under 2,400 characters.")
+    .nullable()
+    .optional()
+    .default(null),
 });
 
 export const SimulatorTurnSchema = z.object({

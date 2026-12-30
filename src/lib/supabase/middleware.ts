@@ -10,6 +10,7 @@ const PUBLIC_PATHS = new Set([
   "/auth/callback",
   "/robots.txt",
   "/sitemap.xml",
+  "/manifest.webmanifest",
 ]);
 
 export async function updateSupabaseSession(request: NextRequest) {
@@ -46,7 +47,8 @@ export async function updateSupabaseSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const isPublicPath = PUBLIC_PATHS.has(pathname);
+  const isPublicPath =
+    PUBLIC_PATHS.has(pathname) || pathname.startsWith("/verify/");
   const isApiPath = pathname.startsWith("/api/");
 
   if (!user && !isPublicPath && !isApiPath) {

@@ -25,7 +25,7 @@ export default async function WorkspaceLayout({
 
   const nowIso = new Date().toISOString();
 
-  const [profileRes, dueCountRes] = await Promise.all([
+  const [profileRes, dueCountRes, founderRes] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
     supabase
       .from("error_vault_items")
@@ -33,6 +33,11 @@ export default async function WorkspaceLayout({
       .eq("user_id", user.id)
       .eq("is_mastered", false)
       .lte("next_review_at", nowIso),
+    supabase
+      .from("app_founders")
+      .select("user_id")
+      .eq("user_id", user.id)
+      .maybeSingle(),
   ]);
 
   const profile = profileRes.data;
@@ -53,6 +58,7 @@ export default async function WorkspaceLayout({
         streakFreezeAvailable={profile.streak_freeze_available ?? true}
         weeklyXp={profile.weekly_xp ?? 0}
         weeklyXpGoal={profile.weekly_xp_goal ?? 250}
+        isFounder={Boolean(!founderRes.error && founderRes.data)}
       />
 
       <div className="md:pl-60">
