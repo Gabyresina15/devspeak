@@ -60,13 +60,13 @@ export function ActiveSelfRepairCard({
         <div className="space-y-0.5">
           <p className="font-semibold text-foreground">
             {spanishSupport
-              ? "Fijar en Memoria (20s Auto-Reparación — Swain Modified Output)"
-              : "20s Immediate Self-Repair (Modified Output Consolidation)"}
+              ? "Fijar en memoria sin mirar (20s)"
+              : "Try It From Memory (20s)"}
           </p>
           <p className="text-muted-foreground">
             {spanishSupport
-              ? "Solo leer la corrección se olvida rápido. Ocultala un instante y reescribila desde tu memoria."
-              : "Reading a rewrite passively fades quickly. Hide the model above and reproduce the upgraded phrasing from memory."}
+              ? "Si solo leés la corrección se olvida rápido. Ocultala un instante y probá escribirla vos."
+              : "Reading a rewrite fades fast. Hide the model for 20s and reproduce it from memory."}
           </p>
         </div>
 
@@ -83,7 +83,9 @@ export function ActiveSelfRepairCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-primary">
           <Sparkles className="h-3.5 w-3.5" />
-          Active Modified Output (Model Hidden)
+          {spanishSupport
+            ? "Escribilo de memoria (modelo oculto)"
+            : "Write From Memory (Model Hidden)"}
         </span>
         {!result?.passed && (
           <button

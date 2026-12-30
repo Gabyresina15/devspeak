@@ -523,7 +523,9 @@ export function SimulatorWorkspace({
           <div className="space-y-3 rounded-xl border border-primary/35 bg-card/55 p-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-primary">
-                Transfer-Appropriate Processing • Bring Your Real Context
+                {spanishSupport
+                  ? "Usá tu trabajo real de hoy (commits, PR o entrevista)"
+                  : "Practice With Your Real Work (Commits, PR, or Job Offer)"}
               </span>
               <div className="flex flex-wrap gap-1.5">
                 <button

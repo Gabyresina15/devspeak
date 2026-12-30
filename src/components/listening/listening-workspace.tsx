@@ -632,10 +632,14 @@ export function ListeningWorkspace({
       <Tabs value={labTab} onValueChange={setLabTab}>
         <TabsList className="grid w-full max-w-md grid-cols-2">
           <TabsTrigger value="calls" className="text-xs">
-            Engineering Calls ({LISTENING_CLIPS.length})
+            {useSpanish
+              ? `Llamadas reales (${LISTENING_CLIPS.length})`
+              : `Engineering Calls (${LISTENING_CLIPS.length})`}
           </TabsTrigger>
           <TabsTrigger value="connected_speech" className="text-xs">
-            Connected Speech Decoder ({CONNECTED_SPEECH_DRILLS.length})
+            {useSpanish
+              ? `Inglés rápido (${CONNECTED_SPEECH_DRILLS.length})`
+              : `Fast Spoken English (${CONNECTED_SPEECH_DRILLS.length})`}
           </TabsTrigger>
         </TabsList>
 
@@ -712,8 +716,8 @@ export function ListeningWorkspace({
 
                 <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
                   {useSpanish
-                    ? "Entrenamiento Ojos vs. Oídos: escuchá la frase a velocidad nativa rápida y escribí las palabras completas en inglés estándar (ej. si suena «Didja», escribí «Did you»)."
-                    : "Eyes vs. Ears Lexical Segmentation: listen at rapid meeting speed and type the full standard English words behind the reduced acoustic stream."}
+                    ? "Cuando hablan rápido en una call juntan palabras (ej. «Did you» suena «Didja»). Escuchá la frase rápida y escribí las palabras completas."
+                    : "In real meetings, native speakers blend words together (e.g. 'Did you' → 'Didja'). Listen at fast speed and type the full standard words."}
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/60 bg-background/60 p-4">

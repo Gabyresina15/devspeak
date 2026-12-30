@@ -53,6 +53,7 @@ export default async function WorkspaceLayout({
         displayName={profile.display_name ?? "Developer"}
         email={user.email ?? ""}
         cefrLevel={profile.cefr_level}
+        spanishSupport={profile.spanish_support_enabled}
         dueCount={dueCount}
         currentStreak={profile.current_streak}
         streakFreezeAvailable={profile.streak_freeze_available ?? true}

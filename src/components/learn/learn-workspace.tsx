@@ -60,11 +60,15 @@ interface LearnWorkspaceProps {
 type LessonStage = "briefing" | "dialogue" | "drills" | "bridge";
 type VaultStage = "diagnosis" | "drills" | "done";
 
-const STAGE_ORDER: readonly { id: LessonStage; label: string }[] = [
-  { id: "briefing", label: "1. Briefing & Rule" },
-  { id: "dialogue", label: "2. Context & Audio" },
-  { id: "drills", label: "3. Guided Builder" },
-  { id: "bridge", label: "4. Live Transfer" },
+const STAGE_ORDER: readonly {
+  id: LessonStage;
+  labelEn: string;
+  labelEs: string;
+}[] = [
+  { id: "briefing", labelEn: "1. Key Rule", labelEs: "1. Regla clave" },
+  { id: "dialogue", labelEn: "2. Real Audio", labelEs: "2. Diálogo real" },
+  { id: "drills", labelEn: "3. Guided Practice", labelEs: "3. Práctica guiada" },
+  { id: "bridge", labelEn: "4. Use It Live", labelEs: "4. Usar en vivo" },
 ];
 
 export function LearnWorkspace({
@@ -755,7 +759,7 @@ export function LearnWorkspace({
                         : "border-border/50 bg-card/30 text-muted-foreground"
                   )}
                 >
-                  {s.label}
+                  {useSpanish ? s.labelEs : s.labelEn}
                 </button>
               );
             })}
@@ -771,12 +775,14 @@ export function LearnWorkspace({
 
           return (
           <div className="space-y-7">
-            {/* 10-Second Pretesting / Productive Failure Primer */}
+            {/* Quick 10s Brain Warm-Up Before Revealing the Rule */}
             <section className="space-y-3 rounded-xl border border-primary/30 bg-primary/[0.04] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-primary">
                   <Sparkles className="h-3.5 w-3.5" />
-                  10s Cognitive Pretest (Forward-Testing Effect)
+                  {useSpanish
+                    ? "Prueba rápida (10s) antes de ver la regla"
+                    : "Quick 10s Check — Guess Before Seeing the Rule"}
                 </span>
                 {!ruleUnlocked && (
                   <button
@@ -784,7 +790,7 @@ export function LearnWorkspace({
                     onClick={() => setPretestBypassed(true)}
                     className="text-[11px] text-muted-foreground hover:text-foreground"
                   >
-                    Skip to rule →
+                    {useSpanish ? "Ir directo a la regla →" : "Skip to rule →"}
                   </button>
                 )}
               </div>

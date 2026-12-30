@@ -92,8 +92,16 @@ export function VaultWorkspace({
 }: VaultWorkspaceProps) {
   const router = useRouter();
 
+  const es = spanishSupport || cefrLevel === "A1" || cefrLevel === "A2";
+  const ROUND_BATCH_SIZE = 5;
+
   const [items, setItems] = React.useState<ErrorVaultRow[]>(initialItems);
-  const [queueIds, setQueueIds] = React.useState<string[]>(dueItemIds);
+  const [queueIds, setQueueIds] = React.useState<string[]>(() =>
+    dueItemIds.slice(0, ROUND_BATCH_SIZE)
+  );
+  const [overflowDueIds, setOverflowDueIds] = React.useState<string[]>(() =>
+    dueItemIds.slice(ROUND_BATCH_SIZE)
+  );
   const [completedCount, setCompletedCount] = React.useState(0);
   const [activeTab, setActiveTab] = React.useState<string>(
     dueItemIds.length > 0 ? "daily_queue" : "vault_browser"
@@ -314,12 +322,12 @@ export function VaultWorkspace({
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            Semantic Error Vault &amp; Active SRS
+            {es ? "Repaso de Errores y Frases" : "Error Vault & Active Review"}
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            {spanishSupport
-              ? "Motor FSRS (90% retención) + calibración de certeza e Hypercorrection: completá, reescribí o producí en contexto técnico."
-              : "FSRS (90% target retention) + metacognitive confidence calibration & intra-session re-learning (zero passive flashcards)."}
+            {es
+              ? "Rondas cortas de 5 tarjetas (~2 min) para corregir tus errores reales y recordarlos a largo plazo."
+              : "Bite-sized 5-card active recall rounds (~2 min) that turn your real mistakes into automatic habits."}
           </p>
         </div>
 
@@ -342,18 +350,26 @@ export function VaultWorkspace({
         <TabsList>
           <TabsTrigger value="daily_queue" className="gap-2">
             <BrainCircuit className="h-4 w-4" />
-            Interleaved Queue
+            {es ? "Ronda rápida" : "Quick Round"}
             <Badge variant={queueIds.length > 0 ? "indigo" : "secondary"}>
-              {queueIds.length} due
+              {queueIds.length > 0
+                ? es
+                  ? `${queueIds.length} en ronda`
+                  : `${queueIds.length} in round`
+                : es
+                  ? "Al día"
+                  : "Done"}
             </Badge>
           </TabsTrigger>
           <TabsTrigger value="vault_browser" className="gap-2">
             <BookOpenCheck className="h-4 w-4" />
-            All Patterns ({items.length})
+            {es ? `Todos (${items.length})` : `All Patterns (${items.length})`}
           </TabsTrigger>
           <TabsTrigger value="saved_chunks" className="gap-2">
             <Bookmark className="h-4 w-4" />
-            Work Chunks ({initialSavedChunks.length})
+            {es
+              ? `Frases guardadas (${initialSavedChunks.length})`
+              : `Saved Phrases (${initialSavedChunks.length})`}
           </TabsTrigger>
         </TabsList>
 
@@ -366,31 +382,70 @@ export function VaultWorkspace({
                   <CheckCircle2 className="h-6 w-6" />
                 </div>
                 <h2 className="mt-4 text-lg font-semibold">
-                  Daily SRS Queue Clear!
+                  {overflowDueIds.length > 0
+                    ? es
+                      ? "¡Ronda de 5 terminada!"
+                      : "5-Card Quick Round Complete!"
+                    : es
+                      ? "¡Repaso del día al día!"
+                      : "Daily Review Complete!"}
                 </h2>
                 <p className="mt-1.5 max-w-md text-xs leading-relaxed text-muted-foreground">
                   {items.length === 0
-                    ? "Your Error Vault is empty right now. Run a Remote Work Simulation, Async Writing evaluation, or add a custom phrase to seed active SRS drills."
-                    : `You have reviewed all due patterns for today (${completedCount} completed in this session). Next reviews will unlock automatically according to their SM-2 intervals.`}
+                    ? es
+                      ? "Todavía no tenés errores guardados. Hacé una práctica en Aprender, Simulador o Escribir y tus errores se guardan solos acá."
+                      : "Your Error Vault is empty right now. Run a Simulation or Writing exercise to capture real patterns."
+                    : overflowDueIds.length > 0
+                      ? es
+                        ? `Ya completaste ${completedCount} tarjetas hoy. Todavía quedan ${overflowDueIds.length} pendientes si querés hacer otra ronda corta de ${Math.min(ROUND_BATCH_SIZE, overflowDueIds.length)}.`
+                        : `You finished ${completedCount} cards today. ${overflowDueIds.length} more are ready whenever you want another quick ${Math.min(ROUND_BATCH_SIZE, overflowDueIds.length)}-card round.`
+                      : es
+                        ? `Completaste tus repasos de hoy (${completedCount} tarjetas). Tus próximas tarjetas volverán justo antes de que las olvides.`
+                        : `You finished all due patterns for today (${completedCount} completed). Next cards will return right before you forget them.`}
                 </p>
-                {items.length > 0 && (
+                {overflowDueIds.length > 0 ? (
                   <Button
-                    variant="outline"
                     size="sm"
                     className="mt-5"
                     onClick={() => {
-                      const interleavedIds = interleaveDueVaultItems(
-                        items.filter((i) => !i.is_mastered)
-                      )
-                        .slice(0, 6)
-                        .map((i) => i.id);
+                      const nextBatch = overflowDueIds.slice(
+                        0,
+                        ROUND_BATCH_SIZE
+                      );
+                      setOverflowDueIds((prev) =>
+                        prev.slice(ROUND_BATCH_SIZE)
+                      );
                       setCompletedCount(0);
-                      setQueueIds(interleavedIds);
+                      setQueueIds(nextBatch);
                     }}
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Practice Top {Math.min(5, items.length)} Patterns Now
+                    <ArrowRight className="h-3.5 w-3.5" />
+                    {es
+                      ? `Hacer otra ronda (${Math.min(ROUND_BATCH_SIZE, overflowDueIds.length)} tarjetas)`
+                      : `Start Next ${Math.min(ROUND_BATCH_SIZE, overflowDueIds.length)} Cards`}
                   </Button>
+                ) : (
+                  items.length > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-5"
+                      onClick={() => {
+                        const interleavedIds = interleaveDueVaultItems(
+                          items.filter((i) => !i.is_mastered)
+                        )
+                          .slice(0, ROUND_BATCH_SIZE)
+                          .map((i) => i.id);
+                        setCompletedCount(0);
+                        setQueueIds(interleavedIds);
+                      }}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      {es
+                        ? `Practicar ${Math.min(ROUND_BATCH_SIZE, items.length)} patrones más`
+                        : `Practice ${Math.min(ROUND_BATCH_SIZE, items.length)} More Patterns`}
+                    </Button>
+                  )
                 )}
               </CardContent>
             </Card>
@@ -492,13 +547,13 @@ export function VaultWorkspace({
 
                         <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-background/50 px-2 py-1">
                           <span className="mr-1 text-[10px] text-muted-foreground">
-                            Certainty:
+                            {es ? "¿Seguro?" : "How sure?"}
                           </span>
                           {(
                             [
-                              { id: "guess", label: "Guess" },
-                              { id: "unsure", label: "Unsure" },
-                              { id: "confident", label: "Confident" },
+                              { id: "guess", label: es ? "Adiviné" : "Guessed" },
+                              { id: "unsure", label: es ? "Dudé" : "Unsure" },
+                              { id: "confident", label: es ? "Seguro" : "Sure" },
                             ] as const
                           ).map((opt) => (
                             <button
@@ -549,26 +604,30 @@ export function VaultWorkspace({
                         <Badge
                           variant={lastOutcome.passed ? "emerald" : "destructive"}
                         >
-                          FSRS Grade {lastOutcome.grade}/5 •{" "}
                           {lastOutcome.passed
-                            ? "Recall Passed"
-                            : "Re-queued in Session"}
+                            ? es
+                              ? `¡Bien! (${lastOutcome.grade}/5)`
+                              : `Passed (${lastOutcome.grade}/5)`
+                            : es
+                              ? "La repetimos al final de esta ronda"
+                              : "We'll retry once more this round"}
                         </Badge>
                         {lastOutcome.triggeredHypercorrection && (
                           <Badge variant="amber">
-                            Hypercorrection Blind Spot
+                            {es ? "Trampa detectada" : "Hidden Trap Caught"}
                           </Badge>
                         )}
                         {lastOutcome.isMastered && (
-                          <Badge variant="indigo">Pattern Mastered!</Badge>
+                          <Badge variant="indigo">
+                            {es ? "¡Dominado!" : "Mastered!"}
+                          </Badge>
                         )}
                       </div>
                       <div className="flex items-center gap-3 font-mono text-xs text-muted-foreground">
                         <span>
-                          Next: +{lastOutcome.newIntervalDays}d
-                          {lastOutcome.fsrsStabilityDays !== undefined
-                            ? ` (S=${lastOutcome.fsrsStabilityDays.toFixed(1)}d)`
-                            : ""}
+                          {es
+                            ? `Vuelve en ${lastOutcome.newIntervalDays}d`
+                            : `Next in ${lastOutcome.newIntervalDays}d`}
                         </span>
                         <span className="flex items-center gap-1 text-amber-300">
                           <Flame className="h-3.5 w-3.5" />
@@ -579,10 +638,12 @@ export function VaultWorkspace({
 
                     {lastOutcome.triggeredHypercorrection && (
                       <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-100">
-                        <strong>High-Confidence Blind Spot Detected:</strong>{" "}
-                        {spanishSupport
-                          ? "Estabas seguro pero había una trampa (efecto Hypercorrection). Lo re-encolamos al final de esta sesión para fijar la forma correcta hoy mismo."
-                          : "You felt confident on a hidden trap (Hypercorrection Effect). Re-queued at the end of this session so your heightened attention locks in the fix immediately."}
+                        <strong>
+                          {es ? "¡Buen hallazgo!" : "Great catch!"}
+                        </strong>{" "}
+                        {es
+                          ? "Estabas seguro pero tenía una trampa. La ponemos al final de esta ronda para que se te fije hoy mismo."
+                          : "You felt sure on a sneaky trap. We'll bring it back once more at the end of this round so the fix sticks."}
                       </div>
                     )}
 

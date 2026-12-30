@@ -466,13 +466,19 @@ export function SpeakingWorkspace({
       >
         <TabsList className="grid w-full grid-cols-3">
           <TabsTrigger value="warmup" className="text-xs">
-            15s Shadowing
+            {isFoundationBand || spanishSupport
+              ? "1. Calentar voz (15s)"
+              : "1. 15s Shadowing"}
           </TabsTrigger>
           <TabsTrigger value="free_drill" className="text-xs">
-            60s Free Drill
+            {isFoundationBand || spanishSupport
+              ? "2. Hablar libre (60s)"
+              : "2. 60s Free Drill"}
           </TabsTrigger>
           <TabsTrigger value="fluency_sprint" className="text-xs">
-            90→60→45s Sprint
+            {isFoundationBand || spanishSupport
+              ? "3. Velocidad (90→45s)"
+              : "3. Speed Sprint (90→45s)"}
           </TabsTrigger>
         </TabsList>
 
@@ -899,12 +905,14 @@ export function SpeakingWorkspace({
               <div className="space-y-5">
                 <div className="space-y-1">
                   <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-                    Paul Nation 4/3/2 Automatization • Same Story, Tighter Clock
+                    {isFoundationBand || spanishSupport
+                      ? "Modo Velocidad • Misma historia en menos tiempo"
+                      : "Speed Fluency Sprint • Same Update, Tighter Clock"}
                   </p>
                   <p className="text-xs leading-relaxed text-muted-foreground">
-                    {spanishSupport
-                      ? "Explicá EXACTAMENTE el mismo update 3 veces bajando el tiempo (90s → 60s → 45s). Al no tener que inventar ideas nuevas en la Ronda 3, tu cerebro automatiza chunks, sube WPM y elimina muletillas."
-                      : "Deliver the EXACT same technical answer 3 times under shrinking limits (90s → 60s → 45s). Eliminating conceptual planning by Round 3 unlocks procedural speech speed and cuts filler pauses."}
+                    {isFoundationBand || spanishSupport
+                      ? "Contá la misma idea 3 veces seguidas bajando el tiempo (90s → 60s → 45s). Al repetirla, te trabás menos y hablás mucho más suelto."
+                      : "Deliver the same technical update 3 times under shrinking timers (90s → 60s → 45s) to speak faster with fewer pauses."}
                   </p>
                 </div>
 
