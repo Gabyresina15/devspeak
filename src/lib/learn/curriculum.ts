@@ -2473,7 +2473,6 @@ function toClientDrill(drill: FoundationDrill): ClientFoundationDrill {
         instructionEn: drill.instructionEn,
         sentenceBefore: drill.sentenceBefore,
         sentenceAfter: drill.sentenceAfter,
-        hintPlaceholder: drill.hintPlaceholder,
       };
   }
 }

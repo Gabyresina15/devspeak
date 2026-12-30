@@ -233,7 +233,23 @@ await assertPermissionDenied42501(
   { allowRpcHidden: true }
 );
 
-// 11. Positive control: legitimate user preference update still works
+// 11. SEC-02g: Call server-only Vault RPC directly as authenticated
+await assertPermissionDenied42501(
+  "SEC-02g: RPC upsert_error_vault_item_server",
+  () =>
+    supabase.rpc("upsert_error_vault_item_server", {
+      p_user_id: uid,
+      p_pattern_key: "forged_pattern",
+      p_fingerprint: "forged_fp",
+      p_category: "grammar",
+      p_original_phrase: "forged",
+      p_corrected_phrase: "fixed",
+      p_explanation: "forged",
+    }),
+  { allowRpcHidden: true }
+);
+
+// 12. Positive control: legitimate user preference update still works
 const { data: currentProfile } = await supabase
   .from("profiles")
   .select("weekly_xp_goal")
@@ -257,4 +273,4 @@ if (failed.length > 0) {
   process.exit(1);
 }
 
-console.log("\nALL 11 STRICT RLS & METRICS INTEGRITY CHECKS PASSED.");
+console.log("\nALL 12 STRICT RLS & METRICS INTEGRITY CHECKS PASSED.");

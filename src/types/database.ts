@@ -793,6 +793,20 @@ export type Database = {
           remaining: number;
         }[];
       };
+      upsert_error_vault_item_server: {
+        Args: {
+          p_user_id: string;
+          p_pattern_key: string;
+          p_fingerprint: string;
+          p_category: ErrorCategory;
+          p_original_phrase: string;
+          p_corrected_phrase: string;
+          p_explanation: string;
+          p_technical_context?: string | null;
+          p_source_session_id?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["error_vault_items"]["Row"];
+      };
       upsert_error_vault_item: {
         Args: {
           p_pattern_key: string;

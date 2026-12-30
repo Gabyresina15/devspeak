@@ -87,7 +87,6 @@ export type ClientFoundationDrill =
       instructionEn: string;
       sentenceBefore: string;
       sentenceAfter: string;
-      hintPlaceholder: string;
     };
 
 export interface ClientFoundationUnit {

@@ -76,6 +76,7 @@ describe("PR 1 — Metrics Integrity, Server-Only Admin Boundary & Answer Key St
     const unitsJson = JSON.stringify(clientUnits);
     expect(unitsJson).not.toContain("expectedTokens");
     expect(unitsJson).not.toContain("acceptedAnswers");
+    expect(unitsJson).not.toContain("hintPlaceholder");
     expect(unitsJson).not.toContain("correctIndex");
     expect(clientUnits).toHaveLength(FOUNDATION_UNITS.length);
   });

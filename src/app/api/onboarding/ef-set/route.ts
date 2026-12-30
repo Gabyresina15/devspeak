@@ -57,11 +57,18 @@ export async function POST(request: Request) {
   const levelMeta = CEFR_LEVEL_META[input.assignedLevel];
 
   // Protect exam-verified CEFR levels from being overwritten by self-reported EF SET imports
-  const { data: existingProfile } = await supabase
+  const { data: existingProfile, error: readProfileError } = await supabase
     .from("profiles")
-    .select("cefr_level, cefr_level_source")
+    .select("id, cefr_level, cefr_level_source")
     .eq("id", user.id)
     .maybeSingle();
+
+  if (readProfileError) {
+    return NextResponse.json(
+      { error: formatDbError("Failed to inspect current profile", readProfileError) },
+      { status: 500 }
+    );
+  }
 
   if (existingProfile?.cefr_level_source === "verified_exam") {
     return NextResponse.json(
@@ -89,8 +96,41 @@ export async function POST(request: Request) {
       : null;
 
   const admin = createSupabaseAdminClient();
-  const { error: profileError } = await admin.from("profiles").upsert(
-    {
+  if (existingProfile) {
+    // Conditional update closes race window against a concurrent exam certification
+    const { data: updatedProfile, error: profileError } = await admin
+      .from("profiles")
+      .update({
+        dev_role: input.devRole,
+        cefr_level: input.assignedLevel,
+        cefr_level_source: "self_reported_ef_set",
+        spanish_support_enabled: levelMeta.spanishScaffoldingDefault,
+        tts_speed: levelMeta.defaultTtsSpeed,
+        onboarding_completed: true,
+      })
+      .eq("id", user.id)
+      .neq("cefr_level_source", "verified_exam")
+      .select("id")
+      .maybeSingle();
+
+    if (profileError) {
+      return NextResponse.json(
+        { error: formatDbError("Failed to update profile", profileError) },
+        { status: 500 }
+      );
+    }
+
+    if (!updatedProfile) {
+      return NextResponse.json(
+        {
+          error:
+            "Your CEFR level is certified by an official 4-skill promotion exam and cannot be overwritten by a self-reported EF SET import.",
+        },
+        { status: 409 }
+      );
+    }
+  } else {
+    const { error: insertProfileError } = await admin.from("profiles").insert({
       id: user.id,
       dev_role: input.devRole,
       cefr_level: input.assignedLevel,
@@ -98,15 +138,14 @@ export async function POST(request: Request) {
       spanish_support_enabled: levelMeta.spanishScaffoldingDefault,
       tts_speed: levelMeta.defaultTtsSpeed,
       onboarding_completed: true,
-    },
-    { onConflict: "id" }
-  );
+    });
 
-  if (profileError) {
-    return NextResponse.json(
-      { error: formatDbError("Failed to update profile", profileError) },
-      { status: 500 }
-    );
+    if (insertProfileError) {
+      return NextResponse.json(
+        { error: formatDbError("Failed to initialize profile", insertProfileError) },
+        { status: 500 }
+      );
+    }
   }
 
   const summaryFeedback = `Imported self-reported EF SET result (${input.assignedLevel}). Calibrated DevSpeak engine to ${levelMeta.bandTitle}.`;

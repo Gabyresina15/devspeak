@@ -129,9 +129,11 @@ export function LearnWorkspace({
   const [filledText, setFilledText] = React.useState<string>("");
   const [drillChecked, setDrillChecked] = React.useState<{
     passed: boolean;
-    expectedDisplay: string;
-    explanationEs: string;
-    explanationEn: string;
+    attemptNumber?: number;
+    maxAttempts?: number;
+    expectedDisplay?: string;
+    explanationEs?: string;
+    explanationEn?: string;
   } | null>(null);
   const [checkingDrill, setCheckingDrill] = React.useState<boolean>(false);
   const [firstTryCorrectCount, setFirstTryCorrectCount] =
@@ -288,9 +290,11 @@ export function LearnWorkspace({
       if (!response.ok) return;
       const evaluation = (await response.json()) as {
         passed: boolean;
-        expectedDisplay: string;
-        explanationEs: string;
-        explanationEn: string;
+        attemptNumber?: number;
+        maxAttempts?: number;
+        expectedDisplay?: string;
+        explanationEs?: string;
+        explanationEn?: string;
       };
 
       if (!attemptedCurrentDrill) {
@@ -554,9 +558,7 @@ export function LearnWorkspace({
                 <Input
                   value={filledText}
                   disabled={Boolean(drillChecked?.passed)}
-                  placeholder={
-                    attemptedCurrentDrill ? activeDrill.hintPlaceholder : "..."
-                  }
+                  placeholder="Type your answer..."
                   onChange={(e) => {
                     setFilledText(e.target.value);
                     setDrillChecked(null);
@@ -588,13 +590,21 @@ export function LearnWorkspace({
               <p className="font-semibold">
                 {drillChecked.passed
                   ? "Correct — pattern locked in!"
-                  : `Not quite yet. Target pattern: "${drillChecked.expectedDisplay}"`}
+                  : drillChecked.expectedDisplay
+                    ? `Not quite yet. Target pattern: "${drillChecked.expectedDisplay}"`
+                    : `Not quite yet — try again${
+                        drillChecked.attemptNumber && drillChecked.maxAttempts
+                          ? ` (attempt ${drillChecked.attemptNumber}/${drillChecked.maxAttempts})`
+                          : ""
+                      }.`}
               </p>
-              <p className="leading-relaxed opacity-90">
-                {useSpanish
-                  ? drillChecked.explanationEs
-                  : drillChecked.explanationEn}
-              </p>
+              {(drillChecked.explanationEs || drillChecked.explanationEn) && (
+                <p className="leading-relaxed opacity-90">
+                  {useSpanish
+                    ? drillChecked.explanationEs
+                    : drillChecked.explanationEn}
+                </p>
+              )}
             </div>
           )}
 

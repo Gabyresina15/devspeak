@@ -1,15 +1,19 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/admin";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { CreateVaultItemSchema } from "@/lib/validations/srs";
 import { computeErrorFingerprint } from "@/lib/srs/deduplication";
 import { inspectAndRedactSecrets } from "@/lib/ai/guardrails";
 
 export async function POST(request: Request) {
-  if (!getSupabaseEnv().isConfigured) {
+  if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
     return NextResponse.json(
-      { error: "Supabase is not configured." },
+      { error: "Server vault persistence is not configured." },
       { status: 503 }
     );
   }
@@ -51,7 +55,9 @@ export async function POST(request: Request) {
   const safeCorr = inspectAndRedactSecrets(input.correctedPhrase).sanitizedText;
   const safeExpl = inspectAndRedactSecrets(input.explanation).sanitizedText;
 
-  const { data, error } = await supabase.rpc("upsert_error_vault_item", {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.rpc("upsert_error_vault_item_server", {
+    p_user_id: user.id,
     p_pattern_key: normalizedPatternKey,
     p_fingerprint: fingerprint,
     p_category: input.category,
@@ -62,9 +68,10 @@ export async function POST(request: Request) {
     p_source_session_id: null,
   });
 
-  if (error) {
+  if (error || !data) {
+    console.error("[srs/items] upsert_error_vault_item_server failed:", error);
     return NextResponse.json(
-      { error: `Failed to save Vault item: ${error.message}` },
+      { error: "Failed to save Vault item. Please retry." },
       { status: 500 }
     );
   }

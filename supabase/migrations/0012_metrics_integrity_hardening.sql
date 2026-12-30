@@ -14,8 +14,33 @@
 -- ============================================================================
 
 -- 1. Track CEFR level provenance (`SEC-07`)
+--    Add nullable first so backfill ONLY touches rows where cefr_level_source is null.
 alter table public.profiles
-  add column if not exists cefr_level_source text not null default 'placement_test';
+  add column if not exists cefr_level_source text;
+
+update public.profiles as p
+set cefr_level_source = case
+  when p.cefr_level is not null and exists (
+    select 1
+    from public.cefr_exam_attempts as ea
+    where ea.user_id = p.id
+      and ea.passed = true
+      and ea.target_level = p.cefr_level
+  ) then 'verified_exam'
+  when p.cefr_level is not null and (
+    select a.source
+    from public.cefr_assessments as a
+    where a.user_id = p.id
+    order by a.created_at desc
+    limit 1
+  ) = 'ef_set' then 'self_reported_ef_set'
+  else 'placement_test'
+end
+where p.cefr_level_source is null;
+
+alter table public.profiles
+  alter column cefr_level_source set default 'placement_test',
+  alter column cefr_level_source set not null;
 
 do $$
 begin
@@ -31,27 +56,6 @@ begin
   end if;
 end;
 $$;
-
--- Backfill provenance for existing users from their latest CEFR assessment / passed exam
-update public.profiles as p
-set cefr_level_source = case
-  when exists (
-    select 1
-    from public.cefr_exam_attempts as ea
-    where ea.user_id = p.id
-      and ea.passed = true
-      and ea.target_level = p.cefr_level
-  ) then 'verified_exam'
-  when (
-    select a.source
-    from public.cefr_assessments as a
-    where a.user_id = p.id
-    order by a.created_at desc
-    limit 1
-  ) = 'ef_set' then 'self_reported_ef_set'
-  else 'placement_test'
-end
-where p.cefr_level is not null;
 
 -- 2. SEC-01: Revoke direct client writes to `profiles.cefr_level`,
 --    `onboarding_completed`, and `cefr_level_source`.
@@ -89,8 +93,104 @@ drop policy if exists "lesson_completions_insert_own" on public.lesson_completio
 drop policy if exists "lesson_completions_update_own" on public.lesson_completions;
 drop policy if exists "cefr_assessments_insert_own" on public.cefr_assessments;
 drop policy if exists "srs_review_logs_insert_own" on public.srs_review_logs;
-drop policy if exists "error_vault_insert_own" on public.error_vault_items;
-drop policy if exists "error_vault_update_own" on public.error_vault_items;
+drop policy if exists "error_vault_items_insert_own" on public.error_vault_items;
+drop policy if exists "error_vault_items_update_own" on public.error_vault_items;
+
+-- Revoke legacy SECURITY INVOKER upsert_error_vault_item (would fail once
+-- authenticated INSERT/UPDATE on error_vault_items is revoked) and replace with
+-- a server-only SECURITY DEFINER RPC restricted exclusively to service_role.
+revoke execute on function public.upsert_error_vault_item(
+  text, text, public.error_category, text, text, text, text, uuid
+) from public, anon, authenticated;
+
+create or replace function public.upsert_error_vault_item_server(
+  p_user_id uuid,
+  p_pattern_key text,
+  p_fingerprint text,
+  p_category public.error_category,
+  p_original_phrase text,
+  p_corrected_phrase text,
+  p_explanation text,
+  p_technical_context text default null,
+  p_source_session_id uuid default null
+)
+returns public.error_vault_items
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.error_vault_items;
+begin
+  if p_user_id is null then
+    raise exception 'User ID is required';
+  end if;
+
+  if p_source_session_id is not null and not exists (
+    select 1
+    from public.practice_sessions as s
+    where s.id = p_source_session_id
+      and s.user_id = p_user_id
+  ) then
+    raise exception 'Forbidden: source session does not belong to user';
+  end if;
+
+  insert into public.error_vault_items (
+    user_id,
+    source_session_id,
+    pattern_key,
+    fingerprint,
+    category,
+    original_phrase,
+    corrected_phrase,
+    explanation,
+    technical_context,
+    recurrence_count,
+    next_review_at,
+    last_seen_at
+  )
+  values (
+    p_user_id,
+    p_source_session_id,
+    p_pattern_key,
+    p_fingerprint,
+    p_category,
+    p_original_phrase,
+    p_corrected_phrase,
+    p_explanation,
+    p_technical_context,
+    1,
+    now(),
+    now()
+  )
+  on conflict (user_id, fingerprint) do update
+  set
+    source_session_id = coalesce(excluded.source_session_id, public.error_vault_items.source_session_id),
+    pattern_key = excluded.pattern_key,
+    original_phrase = excluded.original_phrase,
+    corrected_phrase = excluded.corrected_phrase,
+    explanation = excluded.explanation,
+    technical_context = coalesce(excluded.technical_context, public.error_vault_items.technical_context),
+    recurrence_count = public.error_vault_items.recurrence_count + 1,
+    ease_factor = greatest(1.30, public.error_vault_items.ease_factor - 0.15),
+    repetitions = 0,
+    interval_days = 0,
+    is_mastered = false,
+    next_review_at = now(),
+    last_seen_at = now()
+  returning * into v_row;
+
+  return v_row;
+end;
+$$;
+
+revoke all on function public.upsert_error_vault_item_server(
+  uuid, text, text, public.error_category, text, text, text, text, uuid
+) from public, anon, authenticated;
+
+grant execute on function public.upsert_error_vault_item_server(
+  uuid, text, text, public.error_category, text, text, text, text, uuid
+) to service_role;
 
 -- 4. SEC-03: Revoke direct browser execution of `record_cefr_exam_attempt`
 revoke execute on function public.record_cefr_exam_attempt(

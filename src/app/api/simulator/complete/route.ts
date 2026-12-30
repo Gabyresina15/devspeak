@@ -196,14 +196,24 @@ Highlight strong technical vocabulary used, provide 2-4 concrete actionable impr
     );
   }
 
-  const savedErrors = await persistExtractedErrorsToVault({
-    supabase,
-    errors: report.extractedErrors,
-    sourceSessionId: session.id,
-    defaultContext: session.scenario_title,
-  });
-
   const admin = createSupabaseAdminClient();
+  let savedErrors;
+  try {
+    savedErrors = await persistExtractedErrorsToVault({
+      adminSupabase: admin,
+      userId: user.id,
+      errors: report.extractedErrors,
+      sourceSessionId: session.id,
+      defaultContext: session.scenario_title,
+    });
+  } catch (vaultErr) {
+    console.error("[simulator/complete] Vault persistence failed:", vaultErr);
+    return NextResponse.json(
+      { error: "Could not save extracted errors to Error Vault. Please retry." },
+      { status: 500 }
+    );
+  }
+
   const { data: updatedSession, error: updateError } = await admin
     .from("practice_sessions")
     .update({

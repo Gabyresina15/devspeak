@@ -1,9 +1,11 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
 import type { LlmExtractedError } from "@/lib/validations/ai";
 import { computeErrorFingerprint } from "@/lib/srs/deduplication";
 
 type ServerSupabase = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+type AdminRpcClient = Pick<SupabaseClient<Database>, "rpc">;
 type ErrorVaultRow = Database["public"]["Tables"]["error_vault_items"]["Row"];
 
 export interface PersistedVaultErrorSummary {
@@ -19,10 +21,12 @@ export interface PersistedVaultErrorSummary {
 
 /**
  * Deduplicates and persists extracted linguistic errors into `error_vault_items`
- * via the atomic `upsert_error_vault_item` PostgreSQL RPC.
+ * via the server-only `upsert_error_vault_item_server` PostgreSQL RPC.
+ * Logs and propagates any persistence error so callers never silently return 200.
  */
 export async function persistExtractedErrorsToVault(params: {
-  supabase: ServerSupabase;
+  adminSupabase: AdminRpcClient;
+  userId: string;
   errors: readonly LlmExtractedError[];
   sourceSessionId: string | null;
   defaultContext: string;
@@ -41,9 +45,10 @@ export async function persistExtractedErrorsToVault(params: {
       err.patternKey
     );
 
-    const { data, error } = await params.supabase.rpc(
-      "upsert_error_vault_item",
+    const { data, error } = await params.adminSupabase.rpc(
+      "upsert_error_vault_item_server",
       {
+        p_user_id: params.userId,
         p_pattern_key: normalizedPatternKey,
         p_fingerprint: fingerprint,
         p_category: err.category,
@@ -57,18 +62,28 @@ export async function persistExtractedErrorsToVault(params: {
       }
     );
 
-    if (!error && data) {
-      saved.push({
-        id: data.id,
-        patternKey: data.pattern_key,
-        category: data.category,
-        originalPhrase: data.original_phrase,
-        correctedPhrase: data.corrected_phrase,
-        explanation: data.explanation,
-        recurrenceCount: data.recurrence_count,
-        isRecurring: data.recurrence_count > 1,
-      });
+    if (error || !data) {
+      console.error(
+        "[vault-service] upsert_error_vault_item_server failed:",
+        error ?? "Empty RPC response"
+      );
+      throw new Error(
+        error?.message
+          ? `Failed to persist extracted error to Vault: ${error.message}`
+          : "Failed to persist extracted error to Vault."
+      );
     }
+
+    saved.push({
+      id: data.id,
+      patternKey: data.pattern_key,
+      category: data.category,
+      originalPhrase: data.original_phrase,
+      correctedPhrase: data.corrected_phrase,
+      explanation: data.explanation,
+      recurrenceCount: data.recurrence_count,
+      isRecurring: data.recurrence_count > 1,
+    });
   }
 
   return saved;

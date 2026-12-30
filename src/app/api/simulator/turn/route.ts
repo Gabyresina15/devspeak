@@ -361,12 +361,22 @@ INSTRUCTIONS:
     );
   }
 
-  const savedErrors = await persistExtractedErrorsToVault({
-    supabase,
-    errors: aiTurn.extractedErrors,
-    sourceSessionId: session.id,
-    defaultContext: session.scenario_title,
-  });
+  let savedErrors;
+  try {
+    savedErrors = await persistExtractedErrorsToVault({
+      adminSupabase: admin,
+      userId: user.id,
+      errors: aiTurn.extractedErrors,
+      sourceSessionId: session.id,
+      defaultContext: session.scenario_title,
+    });
+  } catch (vaultErr) {
+    console.error("[simulator/turn] Vault persistence failed:", vaultErr);
+    return NextResponse.json(
+      { error: "Could not save extracted errors to Error Vault. Please retry." },
+      { status: 500 }
+    );
+  }
 
   const reward = await recordEngagementEvent({
     supabase,

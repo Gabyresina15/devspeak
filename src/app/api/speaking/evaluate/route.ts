@@ -239,23 +239,39 @@ Focus strictly on SPOKEN communication (not stiff academic prose):
 
   if (turnError) {
     console.error("[speaking/evaluate] Turn insert error:", turnError);
-    await admin
+    const { error: cleanupError } = await admin
       .from("practice_sessions")
       .delete()
       .eq("id", session.id)
       .eq("user_id", user.id);
+    if (cleanupError) {
+      console.error(
+        "[speaking/evaluate] Failed to delete orphan session after turn insert error:",
+        cleanupError
+      );
+    }
     return NextResponse.json(
       { error: "Could not save your speaking transcript. Please retry." },
       { status: 500 }
     );
   }
 
-  const savedErrors = await persistExtractedErrorsToVault({
-    supabase,
-    errors: evaluation.extractedErrors,
-    sourceSessionId: session?.id ?? null,
-    defaultContext: scenarioTitle,
-  });
+  let savedErrors;
+  try {
+    savedErrors = await persistExtractedErrorsToVault({
+      adminSupabase: admin,
+      userId: user.id,
+      errors: evaluation.extractedErrors,
+      sourceSessionId: session.id,
+      defaultContext: scenarioTitle,
+    });
+  } catch (vaultErr) {
+    console.error("[speaking/evaluate] Vault persistence failed:", vaultErr);
+    return NextResponse.json(
+      { error: "Could not save extracted errors to Error Vault. Please retry." },
+      { status: 500 }
+    );
+  }
 
   const reward = await recordEngagementEvent({
     supabase,

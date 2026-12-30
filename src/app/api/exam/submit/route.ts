@@ -274,13 +274,25 @@ export async function POST(request: Request) {
     speakingScore: productiveEval.speakingScore,
   });
 
+  const admin = createSupabaseAdminClient();
+
   // Always extract exam mistakes into the Error Vault so failed attempts become targeted study fuel
-  const savedErrors = await persistExtractedErrorsToVault({
-    supabase,
-    errors: productiveEval.extractedErrors,
-    sourceSessionId: null,
-    defaultContext: `CEFR ${expectedTarget} Promotion Exam`,
-  });
+  let savedErrors;
+  try {
+    savedErrors = await persistExtractedErrorsToVault({
+      adminSupabase: admin,
+      userId: user.id,
+      errors: productiveEval.extractedErrors,
+      sourceSessionId: null,
+      defaultContext: `CEFR ${expectedTarget} Promotion Exam`,
+    });
+  } catch (vaultErr) {
+    console.error("[exam/submit] Vault persistence failed:", vaultErr);
+    return NextResponse.json(
+      { error: "Could not save exam errors to Error Vault. Please retry." },
+      { status: 500 }
+    );
+  }
 
   const diagnosticReport = {
     readingCorrect: readingRes.correctCount,
@@ -306,7 +318,6 @@ export async function POST(request: Request) {
     overallDiagnosticSummary: productiveEval.overallDiagnosticSummary,
   };
 
-  const admin = createSupabaseAdminClient();
   const { data: rpcRows, error: rpcError } = await admin.rpc(
     "record_cefr_exam_attempt_server",
     {

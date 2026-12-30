@@ -73,16 +73,36 @@ export async function POST(request: Request) {
 
   const admin = createSupabaseAdminClient();
 
-  // Ensure profile exists before referencing foreign keys in quota/assessments
-  const { error: ensureProfileError } = await admin
+  const { data: existingProfile, error: readProfileError } = await supabase
     .from("profiles")
-    .upsert({ id: user.id, dev_role: input.devRole }, { onConflict: "id" });
+    .select("id, cefr_level, cefr_level_source")
+    .eq("id", user.id)
+    .maybeSingle();
 
-  if (ensureProfileError) {
+  if (readProfileError) {
     return NextResponse.json(
-      { error: formatDbError("Failed to initialize profile", ensureProfileError) },
+      { error: formatDbError("Failed to read profile", readProfileError) },
       { status: 500 }
     );
+  }
+
+  // Ensure profile exists before referencing foreign keys in quota/assessments
+  if (!existingProfile) {
+    const { error: ensureProfileError } = await admin
+      .from("profiles")
+      .insert({ id: user.id, dev_role: input.devRole });
+
+    if (ensureProfileError) {
+      return NextResponse.json(
+        {
+          error: formatDbError(
+            "Failed to initialize profile",
+            ensureProfileError
+          ),
+        },
+        { status: 500 }
+      );
+    }
   }
 
   const objectiveSummary = scoreObjectivePlacementItems(input.objectiveAnswers);
@@ -182,27 +202,59 @@ export async function POST(request: Request) {
     objectiveSummary.percentage * 0.55 + evaluation.writingScore * 0.45
   );
 
-  // Persist final CEFR profile & scaffolding defaults via server-only admin client
-  const { error: updateProfileError } = await admin
-    .from("profiles")
-    .update({
-      dev_role: input.devRole,
-      cefr_level: finalLevel,
-      cefr_level_source: "placement_test",
-      spanish_support_enabled: levelMeta.spanishScaffoldingDefault,
-      tts_speed: levelMeta.defaultTtsSpeed,
-      onboarding_completed: true,
-    })
-    .eq("id", user.id);
+  // Persist final CEFR profile & scaffolding defaults via server-only admin client.
+  // Never overwrite an exam-verified CEFR level during placement recalibration.
+  const isAlreadyExamVerified =
+    existingProfile?.cefr_level_source === "verified_exam";
 
-  if (updateProfileError) {
-    return NextResponse.json(
-      { error: formatDbError("Failed to save profile level", updateProfileError) },
-      { status: 500 }
-    );
+  if (isAlreadyExamVerified) {
+    const { error: updateTrackError } = await admin
+      .from("profiles")
+      .update({
+        dev_role: input.devRole,
+        onboarding_completed: true,
+      })
+      .eq("id", user.id);
+
+    if (updateTrackError) {
+      return NextResponse.json(
+        {
+          error: formatDbError(
+            "Failed to update profile track",
+            updateTrackError
+          ),
+        },
+        { status: 500 }
+      );
+    }
+  } else {
+    const { error: updateProfileError } = await admin
+      .from("profiles")
+      .update({
+        dev_role: input.devRole,
+        cefr_level: finalLevel,
+        cefr_level_source: "placement_test",
+        spanish_support_enabled: levelMeta.spanishScaffoldingDefault,
+        tts_speed: levelMeta.defaultTtsSpeed,
+        onboarding_completed: true,
+      })
+      .eq("id", user.id)
+      .neq("cefr_level_source", "verified_exam");
+
+    if (updateProfileError) {
+      return NextResponse.json(
+        {
+          error: formatDbError(
+            "Failed to save profile level",
+            updateProfileError
+          ),
+        },
+        { status: 500 }
+      );
+    }
   }
 
-  // Seed Error Vault with semantically deduplicated errors from open responses
+  // Seed Error Vault via server-only admin RPC and propagate any persistence error
   let seededErrorsCount = 0;
   for (const errItem of evaluation.extractedErrors.slice(0, 5)) {
     const { normalizedPatternKey, fingerprint } = computeErrorFingerprint(
@@ -210,22 +262,35 @@ export async function POST(request: Request) {
       errItem.patternKey
     );
 
-    const { error: vaultError } = await supabase.rpc("upsert_error_vault_item", {
-      p_pattern_key: normalizedPatternKey,
-      p_fingerprint: fingerprint,
-      p_category: errItem.category,
-      p_original_phrase: errItem.originalPhrase.slice(0, 400),
-      p_corrected_phrase: errItem.correctedPhrase.slice(0, 400),
-      p_explanation: errItem.explanation.slice(0, 600),
-      p_technical_context: errItem.technicalContext
-        ? errItem.technicalContext.slice(0, 240)
-        : "Internal Placement Test",
-      p_source_session_id: null,
-    });
+    const { data: vaultRow, error: vaultError } = await admin.rpc(
+      "upsert_error_vault_item_server",
+      {
+        p_user_id: user.id,
+        p_pattern_key: normalizedPatternKey,
+        p_fingerprint: fingerprint,
+        p_category: errItem.category,
+        p_original_phrase: errItem.originalPhrase.slice(0, 400),
+        p_corrected_phrase: errItem.correctedPhrase.slice(0, 400),
+        p_explanation: errItem.explanation.slice(0, 600),
+        p_technical_context: errItem.technicalContext
+          ? errItem.technicalContext.slice(0, 240)
+          : "Internal Placement Test",
+        p_source_session_id: null,
+      }
+    );
 
-    if (!vaultError) {
-      seededErrorsCount += 1;
+    if (vaultError || !vaultRow) {
+      console.error(
+        "[onboarding/placement] upsert_error_vault_item_server failed:",
+        vaultError ?? "Empty RPC response"
+      );
+      return NextResponse.json(
+        { error: "Failed to persist placement errors to Error Vault. Please retry." },
+        { status: 500 }
+      );
     }
+
+    seededErrorsCount += 1;
   }
 
   const { data: assessment, error: insertAssessmentError } = await admin

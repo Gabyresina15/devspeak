@@ -222,23 +222,39 @@ Extract real mistakes into "extractedErrors" using canonical snake_case patternK
 
   if (turnError) {
     console.error("[async-lab/evaluate] Turn insert error:", turnError);
-    await admin
+    const { error: cleanupError } = await admin
       .from("practice_sessions")
       .delete()
       .eq("id", session.id)
       .eq("user_id", user.id);
+    if (cleanupError) {
+      console.error(
+        "[async-lab/evaluate] Failed to delete orphan session after turn insert error:",
+        cleanupError
+      );
+    }
     return NextResponse.json(
       { error: "Could not save your writing submission. Please retry." },
       { status: 500 }
     );
   }
 
-  const savedErrors = await persistExtractedErrorsToVault({
-    supabase,
-    errors: feedback.extractedErrors,
-    sourceSessionId: session?.id ?? null,
-    defaultContext: scenarioTitle,
-  });
+  let savedErrors;
+  try {
+    savedErrors = await persistExtractedErrorsToVault({
+      adminSupabase: admin,
+      userId: user.id,
+      errors: feedback.extractedErrors,
+      sourceSessionId: session.id,
+      defaultContext: scenarioTitle,
+    });
+  } catch (vaultErr) {
+    console.error("[async-lab/evaluate] Vault persistence failed:", vaultErr);
+    return NextResponse.json(
+      { error: "Could not save extracted errors to Error Vault. Please retry." },
+      { status: 500 }
+    );
+  }
 
   const reward = await recordEngagementEvent({
     supabase,
