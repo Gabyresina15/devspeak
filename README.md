@@ -14,8 +14,8 @@
 | ![Guided Builder](./docs/screenshots/07-learn-unit1-drills.png) | ![Learn Roadmap & Vault Fixes](./docs/screenshots/05-learn-roadmap.png) |
 
 It is engineered around two non-negotiable mandates:
-1. **Real Daily Acquisition Tool (SLA-Backed)**: Combines Paul Nation's *Four Strands* and Robert DeKeyser's *Skill Acquisition Theory*—starting beginners from zero in a 4-stage **Guided Learning Path (`/learn`)** plus **Dynamic Error-Vault Remediation Micro-Lessons**, before transferring directly into live roleplays, 3-tier async rewrites, 15s shadowing + 60s speaking drills, and category-interleaved **SM-2 Spaced Repetition**.
-2. **Auditable Production Portfolio Piece**: Zero-login **Live Pedagogical Preview** on `/`, Linear/Vercel minimal Focus-Mode App Shell (`Ctrl/Cmd + K` Command Palette), strict TypeScript (`strict: true`, zero `any`), `ENABLE + FORCE ROW LEVEL SECURITY` across all 11 PostgreSQL tables, global + per-minute AI cost protection, strict CSP headers, 1-click GDPR account deletion, private in-app feedback, and Vitest test coverage.
+1. **Real Daily Acquisition Tool (SLA-Backed)**: Combines Paul Nation's *Four Strands* and Robert DeKeyser's *Skill Acquisition Theory*—starting beginners from zero in a 16-unit **Guided Learning Path (`/learn`, `A1→C1`)**, **Blind Listening & Call Comprehension Lab (`/listening`)**, and **Dynamic Error-Vault Remediation Micro-Lessons**, transferring into live roleplays, 3-tier async rewrites, 15s shadowing + 60s speaking drills, interleaved **SM-2 Spaced Repetition**, and **Non-Compensatory 4-Skill CEFR Promotion Exams (`/exam`)**.
+2. **Auditable Production Portfolio Piece**: Zero-login **Live Pedagogical Preview** on `/`, Linear/Vercel minimal Focus-Mode App Shell (`Ctrl/Cmd + K` Command Palette), strict TypeScript (`strict: true`, zero `any`), `ENABLE + FORCE ROW LEVEL SECURITY` across all 12 PostgreSQL tables, global + per-minute AI cost protection, strict CSP headers, 1-click GDPR account deletion, private in-app feedback, and Vitest test coverage.
 
 ---
 
@@ -25,12 +25,14 @@ It is engineered around two non-negotiable mandates:
 flowchart TD
     subgraph Client["Next.js 16 App Router Client (Linear/Vercel Focus Shell)"]
         UI_LAND["Landing + Zero-Login Live Pedagogical Preview (A1 / B2 / C1)"]
-        UI_LEARN["Guided Learning Path (/learn): 4-Stage A1->B2 Units + Vault Micro-Lessons"]
+        UI_LEARN["Guided Learning Path (/learn): 16 A1->C1 Units + Vault Micro-Lessons"]
+        UI_LISTEN["Listening & Call Comprehension Lab (/listening): Blind Audio + Dictation"]
         UI_DASH["3-Tier Dashboard: Hero Action, Metrics Strip & 10-Min Mission"]
         UI_SIM["Remote Work Simulator (Focus Mode, 3-Tier Hints, Auto-TTS)"]
         UI_ASYNC["Async Writing Lab (Slack, PRs, Tickets, Mini-RFCs)"]
         UI_SPEAK["Speaking Lab (15s Warm-Up Shadowing | 60s Oral Drill Tabs)"]
         UI_SRS["Error Vault & Category-Interleaved Active SM-2 Queue"]
+        UI_EXAM["4-Skill Non-Compensatory CEFR Promotion Exam (/exam)"]
         UI_PROF["Developer Profile, Private Feedback & 1-Click Account Wipe"]
     end
 
@@ -52,11 +54,11 @@ flowchart TD
 
     subgraph DB["Supabase (PostgreSQL 15+ & Auth)"]
         SUPA_AUTH["Supabase Auth (Google OAuth + GitHub OAuth + Email/Password)"]
-        PG["11 PostgreSQL Tables (ENABLE + FORCE RLS + Column-Level Grants)"]
-        RPC["Atomic RPCs: consume_daily_quota, upsert_error_vault_item, apply_profile_engagement, submit_product_feedback, delete_own_account"]
+        PG["12 PostgreSQL Tables (ENABLE + FORCE RLS + Column-Level Grants)"]
+        RPC["Atomic RPCs: consume_daily_quota, upsert_error_vault_item, apply_profile_engagement, record_cefr_exam_attempt, submit_product_feedback, delete_own_account"]
     end
 
-    UI_LEARN & UI_DASH & UI_SIM & UI_ASYNC & UI_SPEAK & UI_SRS & UI_PROF --> AUTH_MW
+    UI_LEARN & UI_LISTEN & UI_DASH & UI_SIM & UI_ASYNC & UI_SPEAK & UI_SRS & UI_EXAM & UI_PROF --> AUTH_MW
     AUTH_MW --> ZOD_IN --> GUARD --> QUOTA --> MATRIX --> STRUCT --> ENGAGE
     STRUCT --> FAST & SMART
     STRUCT -. "AI_PROVIDER=google" .-> GEMINI
@@ -66,9 +68,9 @@ flowchart TD
 
 ---
 
-## Database Schema, Migrations & Forced RLS (`0001`–`0007`)
+## Database Schema, Migrations & Forced RLS (`0001`–`0008`)
 
-All **11 PostgreSQL tables** in [`supabase/migrations/`](./supabase/migrations) enforce `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, least-privilege table/column `GRANT`s, and zero `TRUNCATE`/`REFERENCES`/`TRIGGER` privileges for `anon` or `authenticated`:
+All **12 PostgreSQL tables** in [`supabase/migrations/`](./supabase/migrations) enforce `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, least-privilege table/column `GRANT`s, and zero `TRUNCATE`/`REFERENCES`/`TRIGGER` privileges for `anon` or `authenticated`:
 
 1. [`0001_initial_schema.sql`](./supabase/migrations/0001_initial_schema.sql): Domain enums, 7 baseline tables, indexes, triggers, atomic RPCs, and RLS policies.
 2. [`0002_fix_grants_and_rls.sql`](./supabase/migrations/0002_fix_grants_and_rls.sql): Idempotent least-privilege `GRANT`/`REVOKE` enforcement and profile backfill.
@@ -81,7 +83,8 @@ All **11 PostgreSQL tables** in [`supabase/migrations/`](./supabase/migrations) 
    - **Global Daily AI Circuit Breaker (1,000 req/day)** + **Per-User 60s Burst Limiter (8 req/min)** inside `consume_daily_quota`.
    - **Anti-Farming Engagement RPC**: 4-second cooldown, SQL-enforced per-action XP ceilings, and recent DB proof verification for high-XP completions.
    - **GDPR Self-Service Account Wipe (`delete_own_account`)**: atomic cascade delete of `auth.users` and all user rows without storing `service_role` keys in Vercel.
-7. [`0007_revoke_excess_table_privileges.sql`](./supabase/migrations/0007_revoke_excess_table_privileges.sql): Strips Supabase default `TRUNCATE`, `REFERENCES`, and `TRIGGER` privileges across all 11 tables.
+7. [`0007_revoke_excess_table_privileges.sql`](./supabase/migrations/0007_revoke_excess_table_privileges.sql): Strips Supabase default `TRUNCATE`, `REFERENCES`, and `TRIGGER` privileges across all tables.
+8. [`0008_cefr_promotion_exams.sql`](./supabase/migrations/0008_cefr_promotion_exams.sql): Read-only `cefr_exam_attempts` table + `record_cefr_exam_attempt` `SECURITY DEFINER` RPC enforcing +1 CEFR step progression, longitudinal anti-cramming Mastery Gates (≥ 5 distinct practice days), 48-hour failure cooldown, non-compensatory 4-skill floors (`overall ≥ 75`, `reading ≥ 70`, `listening/writing/speaking ≥ 65`), and atomic profile promotion.
 
 ---
 
@@ -89,10 +92,11 @@ All **11 PostgreSQL tables** in [`supabase/migrations/`](./supabase/migrations) 
 
 | Stage / Band | Mechanics Implemented |
 | :--- | :--- |
-| **1. Guided Learning Path (`/learn`)** | 8 progressive units (`A1` from zero → `B2` diplomatic pushback): Explicit Rule & Hispanic Trap → Slow-Audio Developer Dialogue → 3 Interactive Zero-AI-Cost Drills (Sentence Assembly, Trap Choice, Pattern Fill) → Direct transfer into live Simulator/Async/Speaking. |
-| **2. Dynamic Vault Remediation** | Automatically synthesizes targeted 3-drill micro-lessons directly from a learner's highest-recurrence unmastered `error_vault_items`, plus track-specific vocabulary tailored to their `dev_role`. |
-| **3. Pushed Output Modules** | Remote Work Simulator (Standup, PR Defense, 502 Bug Triage, HR/STAR/System Design), 3-tier Async Writing Lab, and 15s Shadowing + 60s Speaking Drills. |
-| **4. Long-Term Retention** | Semantic error deduplication (`sha256(category + "::" + pattern_key)`) + category-interleaved SM-2 active recall + Krashen `i+1` Work Chunks + Weekly Streak Freeze. |
+| **1. Guided Learning Path (`/learn`)** | 16 progressive units (`A1` from zero → `C1` Staff RFCs & BLUF): Explicit Rule & Hispanic Trap → Slow-Audio Developer Dialogue → 3 Interactive Zero-AI-Cost Drills (Sentence Assembly, Trap Choice, Pattern Fill) → Direct transfer into live Simulator/Async/Speaking. |
+| **2. Blind Listening Lab (`/listening`)** | 6 multi-speaker engineering calls (`A1→C1`) with blind audio comprehension MCQs, exact spoken key-line dictation scoring, and post-grade bilingual transcript reveal. |
+| **3. Dynamic Vault Remediation** | Automatically synthesizes targeted 3-drill micro-lessons directly from a learner's highest-recurrence unmastered `error_vault_items`, plus track-specific vocabulary tailored to their `dev_role`. |
+| **4. Pushed Output & Retention** | Remote Work Simulator, 3-tier Async Writing Lab, 15s Shadowing + 60s Speaking Drills, semantic error deduplication (`sha256(category + "::" + pattern_key)`), interleaved SM-2 active recall, Krashen `i+1` Work Chunks, and Weekly Streak Freeze. |
+| **5. Non-Compensatory Promotion Exams (`/exam`)** | Council of Europe CEFR (2020) & EF SET 0–100 aligned 4-skill certification exams (`A1→A2` through `C1→C2`) gated behind 5 longitudinal Mastery Gates (min 5 distinct practice days) with zero hints, max 2 audio plays, 4-skill floor enforcement, and 48h reinforcement cooldowns. |
 
 ---
 
@@ -110,7 +114,7 @@ All **11 PostgreSQL tables** in [`supabase/migrations/`](./supabase/migrations) 
 ```bash
 npm install
 cp .env.example .env.local
-# Apply supabase/migrations/0001..0007 in Supabase SQL Editor
+# Apply supabase/migrations/0001..0008 in Supabase SQL Editor
 npx tsc --noEmit
 npm run lint
 npm test

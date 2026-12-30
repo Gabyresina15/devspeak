@@ -468,6 +468,48 @@ export type Database = {
         };
         Relationships: [];
       };
+      cefr_exam_attempts: {
+        Row: {
+          id: string;
+          user_id: string;
+          from_level: CefrLevel;
+          target_level: CefrLevel;
+          reading_score: number;
+          listening_score: number;
+          writing_score: number;
+          speaking_score: number;
+          overall_score: number;
+          ef_set_equivalent: number;
+          passed: boolean;
+          blocking_skills: string[];
+          speaking_modality: InputModality;
+          cooldown_until: string | null;
+          diagnostic_report: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          from_level: CefrLevel;
+          target_level: CefrLevel;
+          reading_score: number;
+          listening_score: number;
+          writing_score: number;
+          speaking_score: number;
+          overall_score: number;
+          ef_set_equivalent: number;
+          passed: boolean;
+          blocking_skills?: string[];
+          speaking_modality?: InputModality;
+          cooldown_until?: string | null;
+          diagnostic_report?: Json;
+          created_at?: string;
+        };
+        Update: {
+          diagnostic_report?: Json;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -504,6 +546,27 @@ export type Database = {
           p_message: string;
         };
         Returns: string;
+      };
+      record_cefr_exam_attempt: {
+        Args: {
+          p_target_level: CefrLevel;
+          p_reading_score: number;
+          p_listening_score: number;
+          p_writing_score: number;
+          p_speaking_score: number;
+          p_ef_set_equivalent: number;
+          p_speaking_modality: string;
+          p_diagnostic_report?: Json;
+        };
+        Returns: {
+          out_attempt_id: string;
+          out_from_level: CefrLevel;
+          out_target_level: CefrLevel;
+          out_overall_score: number;
+          out_passed: boolean;
+          out_blocking_skills: string[];
+          out_cooldown_until: string | null;
+        }[];
       };
       consume_daily_quota: {
         Args: {

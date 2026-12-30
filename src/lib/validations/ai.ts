@@ -287,3 +287,40 @@ export const LlmSpeakingEvaluationSchema = z.object({
 });
 
 export type LlmSpeakingEvaluation = z.infer<typeof LlmSpeakingEvaluationSchema>;
+
+// 7. Official 4-Skill CEFR Promotion Exam Productive Rubric (Smart tier: muse-spark-1.3)
+// Strict JSON Schema: zero .optional() fields.
+export const LlmCefrExamProductiveEvalSchema = z.object({
+  writingScore: z
+    .number()
+    .describe("Integer 0-100 calibrated strictly against target CEFR writing criteria."),
+  writingTaskAchievement: z.number().describe("Integer 0-100."),
+  writingGrammarAccuracy: z.number().describe("Integer 0-100."),
+  writingLexicalRange: z.number().describe("Integer 0-100."),
+  writingCoherence: z.number().describe("Integer 0-100."),
+  writingFeedback: z
+    .string()
+    .describe("Concise diagnostic feedback on the timed writing task."),
+  speakingScore: z
+    .number()
+    .describe("Integer 0-100 calibrated strictly against target CEFR oral criteria."),
+  speakingFluency: z.number().describe("Integer 0-100."),
+  speakingGrammar: z.number().describe("Integer 0-100."),
+  speakingNaturalness: z.number().describe("Integer 0-100."),
+  speakingTaskFulfillment: z.number().describe("Integer 0-100."),
+  speakingFeedback: z
+    .string()
+    .describe("Concise diagnostic feedback on the timed oral speaking response."),
+  overallDiagnosticSummary: z
+    .string()
+    .describe(
+      "2-3 sentence psychometric summary explaining whether the candidate genuinely operates at the target CEFR level across productive skills."
+    ),
+  extractedErrors: z
+    .array(LlmExtractedErrorSchema)
+    .describe("Up to 5 real linguistic errors from the exam writing/speaking samples."),
+});
+
+export type LlmCefrExamProductiveEval = z.infer<
+  typeof LlmCefrExamProductiveEvalSchema
+>;

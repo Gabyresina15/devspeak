@@ -31,6 +31,7 @@ export default function robots(): MetadataRoute.Robots {
           "/async-lab",
           "/speaking",
           "/vault",
+          "/exam",
           "/profile",
           "/settings",
         ],

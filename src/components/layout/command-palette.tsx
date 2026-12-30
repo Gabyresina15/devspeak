@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
+  Award,
   BookOpen,
   BrainCircuit,
   Code2,
@@ -84,6 +85,14 @@ const COMMAND_DESTINATIONS: readonly CommandDestination[] = [
     href: "/vault",
     keywords: "srs flashcards errors grammar false friends chunks",
     icon: BrainCircuit,
+  },
+  {
+    id: "exam",
+    label: "Level-Up Mastery Exam (CEFR Certification)",
+    subtitle: "4-skill non-compensatory promotion exam & 5 Mastery Gates",
+    href: "/exam",
+    keywords: "exam promotion level up certification ef set test mastery gates",
+    icon: Award,
   },
   {
     id: "profile",

@@ -203,10 +203,10 @@ export default async function DashboardPage() {
     heroSecondaryLabel = "or jump to Simulator";
   } else if (cefrReadiness.shouldRecommendRecalibration) {
     heroEyebrow = "CEFR Promotion Threshold Reached";
-    heroTitle = `Validate Promotion to CEFR ${cefrReadiness.nextTargetLevel}`;
+    heroTitle = `Take Official Promotion Exam for CEFR ${cefrReadiness.nextTargetLevel}`;
     heroDescription = cefrReadiness.recommendationMessage;
-    heroPrimaryHref = "/onboarding";
-    heroPrimaryLabel = "Run CEFR Assessment";
+    heroPrimaryHref = "/exam";
+    heroPrimaryLabel = "Open Promotion Exam";
     heroSecondaryHref = "/profile";
     heroSecondaryLabel = "View Skill Matrix";
   } else if (dueSrsCount > 0) {
@@ -368,15 +368,20 @@ export default async function DashboardPage() {
         </div>
 
         <div className="pl-4 sm:px-5">
-          <span className="text-[11px] font-medium text-muted-foreground">
-            CEFR Readiness
-          </span>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">
-            {cefrReadiness.readinessPercent}%
-          </p>
-          <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-            {profile.cefr_level} → {cefrReadiness.nextTargetLevel ?? "C2"}
-          </p>
+          <Link
+            href="/exam"
+            className="group block rounded-md transition-opacity hover:opacity-90"
+          >
+            <span className="text-[11px] font-medium text-muted-foreground group-hover:text-foreground">
+              CEFR Readiness
+            </span>
+            <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">
+              {cefrReadiness.readinessPercent}%
+            </p>
+            <p className="mt-0.5 font-mono text-[11px] text-primary group-hover:underline">
+              {profile.cefr_level} → {cefrReadiness.nextTargetLevel ?? "C2"} Exam →
+            </p>
+          </Link>
         </div>
 
         <div className="pr-4 sm:px-5">

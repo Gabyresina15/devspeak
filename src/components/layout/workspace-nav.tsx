@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Award,
   BookOpen,
   BrainCircuit,
   Code2,
@@ -111,6 +112,12 @@ export function WorkspaceNav({
       shortLabel: "Vault",
       icon: BrainCircuit,
       badgeCount: dueCount,
+    },
+    {
+      href: "/exam",
+      label: "Level Exam",
+      shortLabel: "Exam",
+      icon: Award,
     },
   ];
 
@@ -246,9 +253,13 @@ export function WorkspaceNav({
                 />
               </span>
 
-              <span className="rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary">
+              <Link
+                href="/exam"
+                title="Official CEFR Level-Up Mastery Exam"
+                className="rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary transition-colors hover:border-primary/60 hover:bg-primary/20"
+              >
                 CEFR {cefrLevel}
-              </span>
+              </Link>
             </div>
 
             <div className="space-y-1">
@@ -349,9 +360,13 @@ export function WorkspaceNav({
             <span>{currentStreak}d</span>
           </Link>
 
-          <span className="rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary">
+          <Link
+            href="/exam"
+            title="Official CEFR Level-Up Mastery Exam"
+            className="rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary"
+          >
             {cefrLevel}
-          </span>
+          </Link>
         </div>
       </header>
 
@@ -364,7 +379,9 @@ export function WorkspaceNav({
           {navItems
             .filter(
               (item) =>
-                item.href !== "/async-lab" && item.href !== "/speaking"
+                item.href !== "/async-lab" &&
+                item.href !== "/speaking" &&
+                item.href !== "/exam"
             )
             .map((item) => {
             const Icon = item.icon;
