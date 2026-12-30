@@ -51,6 +51,7 @@ export async function generateStrictStructuredObject<
       prompt: options.prompt,
       temperature,
       abortSignal: AbortSignal.timeout(timeoutMs),
+      maxOutputTokens: 1200,
     });
 
     return result.object as z.infer<TSchema>;
@@ -71,11 +72,9 @@ export async function generateStrictStructuredObject<
         ? primaryError.message
         : "Structured output generation failed.";
 
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 1; attempt++) {
       const retryNote =
-        attempt === 0
-          ? "Return ONLY a single valid JSON object matching every required field (use null for nullable fields, never omit keys)."
-          : `Your previous JSON response failed schema validation (${lastValidationMessage}). Fix every missing or invalid field and output ONLY valid JSON.`;
+        "Return ONLY a single valid JSON object matching every required field (use null for nullable fields, never omit keys).";
 
       const textResult = await generateText({
         model: options.model,
@@ -83,6 +82,7 @@ export async function generateStrictStructuredObject<
         prompt: options.prompt,
         temperature: 0.2,
         abortSignal: AbortSignal.timeout(timeoutMs),
+        maxOutputTokens: 1200,
       });
 
       try {

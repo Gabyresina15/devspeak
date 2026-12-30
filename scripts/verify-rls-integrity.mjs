@@ -52,6 +52,10 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
+const anonClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: { autoRefreshToken: false, persistSession: false },
+});
+
 const { data: authData, error: authErr } =
   await supabase.auth.signInWithPassword({
     email: EMAIL,
@@ -297,6 +301,45 @@ await assertAllowed("Positive control: UPDATE profiles.weekly_xp_goal", () =>
     .from("profiles")
     .update({ weekly_xp_goal: currentProfile?.weekly_xp_goal ?? 250 })
     .eq("id", uid)
+);
+
+// PR4: anon clients cannot consume the AI quota RPC.
+{
+  const { error } = await anonClient.rpc("consume_daily_quota", {
+    p_daily_limit: 200,
+    p_tokens_delta: 0,
+    p_is_speech: false,
+  });
+  const code = error?.code ?? null;
+  results.push({
+    check: "COST-01c: anon RPC consume_daily_quota",
+    expected: "42501 / PGRST202",
+    actual: error ? `${code ?? "NO_CODE"}: ${error.message}` : "ALLOWED (VULNERABLE!)",
+    pass: code === "42501" || code === "PGRST202",
+  });
+}
+
+// PR4: authenticated clients cannot consume or raise the AI quota RPC.
+await assertPermissionDenied42501(
+  "COST-01: RPC consume_daily_quota",
+  () =>
+    supabase.rpc("consume_daily_quota", {
+      p_daily_limit: 200,
+      p_tokens_delta: 0,
+      p_is_speech: false,
+    }),
+  { allowRpcHidden: true }
+);
+
+await assertPermissionDenied42501(
+  "COST-01b: RPC consume_daily_quota_server",
+  () =>
+    supabase.rpc("consume_daily_quota_server", {
+      p_user_id: uid,
+      p_tokens_delta: 0,
+      p_is_speech: false,
+    }),
+  { allowRpcHidden: true }
 );
 
 // PR3: members must not read invite_code from the organizations table.

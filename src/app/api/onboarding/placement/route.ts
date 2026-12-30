@@ -131,7 +131,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const quota = await consumeUserDailyAiQuota(supabase, {
+  const quota = await consumeUserDailyAiQuota(user.id, {
     tokensDelta: 950,
   });
 

@@ -115,7 +115,7 @@ export async function POST(request: Request) {
   if (!deterministic.isConfidentExactMatch) {
     const aiStatus = checkAiProviderStatus();
     if (aiStatus.configured) {
-      const quota = await consumeUserDailyAiQuota(supabase, {
+      const quota = await consumeUserDailyAiQuota(user.id, {
         tokensDelta: 350,
       });
 

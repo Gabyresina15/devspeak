@@ -102,6 +102,14 @@ export function isolateUserLinguisticSample(
   };
 }
 
+export function isolateRealWorkContext(rawInput: string): string {
+  const scan = inspectAndRedactSecrets(rawInput);
+  return scan.sanitizedText
+    .replace(/<\s*\/?\s*real_work_context[^>]*>/gi, "[delimiter_escaped]")
+    .replace(/<\s*\/?\s*user_linguistic_sample[^>]*>/gi, "[delimiter_escaped]")
+    .trim();
+}
+
 export const IMMUTABLE_SECURITY_GUARDRAIL = `
 SECURITY & BOUNDARY DIRECTIVES (NON-NEGOTIABLE):
 1. You are strictly DevSpeak's Technical English Coach and Linguistic Evaluator for software engineers.

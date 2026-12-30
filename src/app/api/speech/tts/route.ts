@@ -57,7 +57,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const quota = await consumeUserDailyAiQuota(supabase, { isSpeech: true });
+  const quota = await consumeUserDailyAiQuota(user.id, { isSpeech: true });
   if (!quota.allowed) {
     return NextResponse.json(
       {

@@ -24,21 +24,12 @@ describe("v5 production readiness, health endpoint & SQL hardening", () => {
       const body = JSON.parse(rawText) as {
         status: string;
         service: string;
-        checks: {
-          supabaseConfigured: boolean;
-          aiConfigured: boolean;
-          aiProvider: string;
-          models: { fast: string; smart: string };
-          dailyQuotaPerUser: number;
-        };
+        checks?: unknown;
       };
 
       expect(body.status).toBe("ok");
       expect(body.service).toBe("devspeak");
-      expect(body.checks.supabaseConfigured).toBe(true);
-      expect(body.checks.aiConfigured).toBe(true);
-      expect(body.checks.models.fast).toBeTruthy();
-      expect(body.checks.models.smart).toBeTruthy();
+      expect(body.checks).toBeUndefined();
     } finally {
       vi.unstubAllEnvs();
     }

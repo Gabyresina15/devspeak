@@ -36,17 +36,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const quota = await consumeUserDailyAiQuota(supabase, { isSpeech: true });
-  if (!quota.allowed) {
-    return NextResponse.json(
-      {
-        error: "Daily cloud speech quota reached. Switched to local browser/text mode.",
-        fallbackToBrowser: true,
-      },
-      { status: 429 }
-    );
-  }
-
   let incomingForm: FormData;
   try {
     incomingForm = await request.formData();
@@ -69,6 +58,17 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "Audio clip exceeds 8 MB limit." },
       { status: 413 }
+    );
+  }
+
+  const quota = await consumeUserDailyAiQuota(user.id, { isSpeech: true });
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        error: "Daily cloud speech quota reached. Switched to local browser/text mode.",
+        fallbackToBrowser: true,
+      },
+      { status: 429 }
     );
   }
 

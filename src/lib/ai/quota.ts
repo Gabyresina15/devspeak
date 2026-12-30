@@ -1,4 +1,9 @@
-import type { createSupabaseServerClient } from "@/lib/supabase/server";
+import "server-only";
+
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/admin";
 
 export interface QuotaCheckResult {
   allowed: boolean;
@@ -16,17 +21,22 @@ export function getConfiguredDailyQuota(): number {
 }
 
 /**
- * Atomically verifies and consumes 1 daily AI request unit for the authenticated user
- * via PostgreSQL RPC (`consume_daily_quota`), suitable for serverless deployments.
+ * Consumes one daily AI unit through the server-only RPC.
+ * The caller cannot raise the limit: the database reads ai_quota_settings.
  */
 export async function consumeUserDailyAiQuota(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  userId: string,
   options?: { tokensDelta?: number; isSpeech?: boolean }
 ): Promise<QuotaCheckResult> {
   const dailyLimit = getConfiguredDailyQuota();
 
-  const { data, error } = await supabase.rpc("consume_daily_quota", {
-    p_daily_limit: dailyLimit,
+  if (!isSupabaseAdminConfigured()) {
+    throw new Error("SUPABASE_SERVICE_ROLE_KEY is required to consume AI quota.");
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.rpc("consume_daily_quota_server", {
+    p_user_id: userId,
     p_tokens_delta: options?.tokensDelta ?? 0,
     p_is_speech: options?.isSpeech ?? false,
   });

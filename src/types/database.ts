@@ -841,6 +841,18 @@ export type Database = {
         };
         Returns: string;
       };
+      consume_daily_quota_server: {
+        Args: {
+          p_user_id: string;
+          p_tokens_delta?: number;
+          p_is_speech?: boolean;
+        };
+        Returns: {
+          allowed: boolean;
+          current_count: number;
+          remaining: number;
+        }[];
+      };
       consume_daily_quota: {
         Args: {
           p_daily_limit?: number;
