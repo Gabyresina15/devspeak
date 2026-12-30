@@ -11,7 +11,7 @@ const CreateOrgSchema = z.object({
     .trim()
     .min(2, "Company or team name must be at least 2 characters.")
     .max(80, "Keep team name under 80 characters."),
-  seatLimit: z.number().int().min(2).max(50).optional().default(15),
+  seatLimit: z.number().int().min(2).max(5).optional().default(5),
   orgAdminAccepted: z.literal(true),
 });
 

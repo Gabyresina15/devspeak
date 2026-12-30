@@ -100,7 +100,13 @@ export default async function DashboardPage() {
       .filter((slug) => !slug.startsWith("listen:"))
   );
   const nextFoundationUnit =
-    FOUNDATION_UNITS.find((u) => !completedUnitSlugs.has(u.slug)) ?? null;
+    FOUNDATION_UNITS.find(
+      (u) =>
+        !completedUnitSlugs.has(u.slug) && u.cefrBand === profile.cefr_level
+    ) ??
+    (isBeginner
+      ? (FOUNDATION_UNITS.find((u) => !completedUnitSlugs.has(u.slug)) ?? null)
+      : null);
 
   const roleLabel =
     DEV_ROLE_OPTIONS.find((r) => r.value === profile.dev_role)?.label ??
@@ -183,7 +189,8 @@ export default async function DashboardPage() {
   // Priority 1 for beginners who haven't completed Unit 1 yet: ALWAYS start with a calm guided unit!
   if (
     nextFoundationUnit &&
-    (completedUnitSlugs.size === 0 || (isBeginner && reviewedSrsTodayCount > 0))
+    isBeginner &&
+    (completedUnitSlugs.size === 0 || reviewedSrsTodayCount > 0)
   ) {
     heroEyebrow = es
       ? `Paso guiado • Unidad ${nextFoundationUnit.unitNumber} (~${nextFoundationUnit.estimatedMinutes} min)`

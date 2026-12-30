@@ -62,7 +62,7 @@ export default async function WorkspaceLayout({
         isFounder={Boolean(!founderRes.error && founderRes.data)}
       />
 
-      <div className="md:pl-60">
+      <div className="md:pl-60 print:pl-0">
         <main className="mx-auto w-full max-w-5xl px-4 pb-24 pt-6 sm:px-8 md:pb-12 md:pt-8">
           {children}
         </main>

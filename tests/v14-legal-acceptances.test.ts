@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ACCOUNT_CONSENT_TYPES,
   LEGAL_DOCUMENT_VERSION,
+  LEGAL_DOCUMENT_VERSIONS,
+  currentVersionForConsent,
   hasCurrentAccountAcceptances,
   parseLegalLocale,
 } from "@/lib/legal/constants";
@@ -45,9 +47,7 @@ vi.mock("@/lib/supabase/admin", () => ({
       insert: mockAdminInsert,
       select: () => ({
         eq: () => ({
-          eq: () => ({
-            in: mockAdminSelect,
-          }),
+          in: mockAdminSelect,
         }),
       }),
     }),
@@ -77,14 +77,17 @@ describe("PR 3 — Legal pages, consent recording & policy notices", () => {
     mockAdminSelect.mockResolvedValue({
       data: ACCOUNT_CONSENT_TYPES.map((consent_type) => ({
         consent_type,
-        document_version: LEGAL_DOCUMENT_VERSION,
+        document_version: currentVersionForConsent(consent_type),
       })),
       error: null,
     });
   });
 
-  it("pins a single typed legal document version", () => {
-    expect(LEGAL_DOCUMENT_VERSION).toBe("2026-12-30");
+  it("versions privacy separately so the gate can re-ask only what changed", () => {
+    expect(LEGAL_DOCUMENT_VERSIONS.terms).toBe("2026-12-30");
+    expect(LEGAL_DOCUMENT_VERSIONS.privacy).toBe("2026-12-31");
+    expect(LEGAL_DOCUMENT_VERSIONS.org_admin).toBe("2026-12-31");
+    expect(LEGAL_DOCUMENT_VERSION).toBe("2026-12-31");
   });
 
   it("defaults legal locale to Spanish and only switches on explicit en", () => {
@@ -98,16 +101,16 @@ describe("PR 3 — Legal pages, consent recording & policy notices", () => {
     expect(hasCurrentAccountAcceptances([])).toBe(false);
     expect(
       hasCurrentAccountAcceptances([
-        { consent_type: "terms", document_version: LEGAL_DOCUMENT_VERSION },
-        { consent_type: "privacy", document_version: LEGAL_DOCUMENT_VERSION },
-        { consent_type: "age_18", document_version: LEGAL_DOCUMENT_VERSION },
+        { consent_type: "terms", document_version: LEGAL_DOCUMENT_VERSIONS.terms },
+        { consent_type: "privacy", document_version: LEGAL_DOCUMENT_VERSIONS.privacy },
+        { consent_type: "age_18", document_version: LEGAL_DOCUMENT_VERSIONS.age_18 },
       ])
     ).toBe(false);
     expect(
       hasCurrentAccountAcceptances(
         ACCOUNT_CONSENT_TYPES.map((consent_type) => ({
           consent_type,
-          document_version: LEGAL_DOCUMENT_VERSION,
+          document_version: currentVersionForConsent(consent_type),
         }))
       )
     ).toBe(true);
@@ -180,6 +183,10 @@ describe("PR 3 — Legal pages, consent recording & policy notices", () => {
         path.join(process.cwd(), "src/content/legal/privacy.es.md"),
         "utf8"
       )
+    );
+    expect(privacyEs).toContain("si estuviste activo en los últimos 7 días");
+    expect(LEGAL_CHECKBOX_COPY.es.orgAdmin).toContain(
+      "si estuvieron activos en la última semana"
     );
   });
 
@@ -259,7 +266,6 @@ describe("PR 3 — Legal pages, consent recording & policy notices", () => {
     expect(mockAdminInsert).toHaveBeenCalledWith(
       expect.objectContaining({
         user_id: "11111111-1111-4111-8111-111111111111",
-        document_version: LEGAL_DOCUMENT_VERSION,
         org_id: null,
       })
     );

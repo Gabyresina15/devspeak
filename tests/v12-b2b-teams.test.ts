@@ -36,16 +36,18 @@ describe("v12 — Multi-Tenant B2B DevSpeak for Teams & Privacy-First CTO/HR Rep
         name: "Acme Nearshore Engineering",
         slug: "acme-nearshore-a1b2c3",
         planTier: "pilot",
-        seatLimit: 15,
+        seatLimit: 5,
         memberCount: 2,
         inviteCode: "ABC123DEF4",
+        inviteExpiresAt: "2026-12-31T00:00:00.000Z",
+        pilotStartsAt: "2026-12-01T00:00:00.000Z",
+        pilotEndsAt: "2026-12-22T00:00:00.000Z",
+        pilotActive: true,
       },
       viewerRole: "owner",
       summary: {
-        activeMembers7d: 2,
-        weeklyAdoptionPercent: 100,
         totalCompletedSessions: 14,
-        totalExamPasses: 1,
+        scoredSessionCount: 9,
         avgCommunicationScore: 81,
       },
       cefrDistribution: [
@@ -58,23 +60,27 @@ describe("v12 — Multi-Tenant B2B DevSpeak for Teams & Privacy-First CTO/HR Rep
           orgRole: "member",
           displayName: "Lucia Gomez",
           devRole: "backend",
+          track: "backend",
           initialCefr: "B1",
           currentCefr: "B2",
-          currentStreak: 9,
-          longestStreak: 12,
-          weeklyXp: 320,
-          weeklyXpGoal: 250,
-          totalXp: 1480,
-          activeDays14d: 10,
           completedSessions: 9,
+          scoredSessions: 9,
           avgScore: 84,
-          learnUnitsDone: 12,
-          listeningCallsPassed: 5,
-          examsPassed: 1,
-          lastPracticeDate: "2026-12-30",
-          joinedAt: "2026-12-01T10:00:00.000Z",
+          scoreStart: 78,
+          clarityScore: 84,
+          grammarScore: 83,
+          naturalnessScore: 85,
+          vocabularyScore: 84,
+          unitsCompleted: 12,
+          listeningCompleted: 5,
+          examsCompleted: 1,
+          activeLast7Days: true,
         },
       ],
+      teamWeakAreas: [],
+      teamWeakAreasHidden: true,
+      invitations: [],
+      headline: "Acme Nearshore Engineering: 2 members, 9 scored sessions in the pilot window.",
     });
 
     expect(parsed.success).toBe(true);
@@ -83,8 +89,8 @@ describe("v12 — Multi-Tenant B2B DevSpeak for Teams & Privacy-First CTO/HR Rep
     const csv = generateTeamReportCsv(parsed.data);
     const lines = csv.split("\r\n");
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toContain("Engineer,Track,Org Role,Initial CEFR,Current CEFR,Level Gain");
-    expect(lines[1]).toContain("Lucia Gomez,backend,member,B1,B2,'+1,10,9,320,250,9,84,12,5,1,2026-12-30");
+    expect(lines[0]).toContain("Display Name,Track,Role,Initial CEFR,Current CEFR");
+    expect(lines[1]).toContain("Lucia Gomez,backend,backend,B1,B2");
   });
 
   it("blocks /team and /join/ from search engine indexing in robots.ts", () => {

@@ -14,7 +14,7 @@ export const LEGAL_CHECKBOX_COPY = {
     usTransferDetailsClose:
       "Podés retirar este consentimiento cuando quieras desde Configuración, eliminando tu cuenta, o escribiendo a gabyresina15+devspeak@gmail.com. Sin estos proveedores no podemos prestarte el servicio. Más detalle en la Política de Privacidad.",
     orgAdmin:
-      "Declaro que tengo facultades para aceptar los Términos y Condiciones en nombre de mi organización y que informaré a los participantes del piloto que la organización verá su nombre visible y sus puntajes agregados.",
+      "Declaro que tengo facultades para aceptar los Términos y Condiciones en nombre de mi organización y que informaré a los participantes del piloto que la organización verá el reporte de avance descrito en la Política de Privacidad (nivel, puntajes, actividad completada y si estuvieron activos en la última semana), sin transcripciones ni emails.",
     spanishPrevails:
       "Si hay diferencias entre las versiones, prevalece la versión en español.",
     workContextNotice:
@@ -37,7 +37,7 @@ export const LEGAL_CHECKBOX_COPY = {
     usTransferDetailsClose:
       "You can withdraw this consent at any time from Settings, by deleting your account, or by writing to gabyresina15+devspeak@gmail.com. Without these providers we cannot provide the service. More details in the Privacy Policy.",
     orgAdmin:
-      "I confirm that I am authorized to accept the Terms and Conditions on behalf of my organization, and that I will inform pilot participants that the organization will see their display name and aggregated scores.",
+      "I confirm that I am authorized to accept the Terms and Conditions on behalf of my organization, and that I will inform pilot participants that the organization will see the progress report described in the Privacy Policy (level, scores, completed activity and whether they were active in the last week), without transcripts or emails.",
     spanishPrevails:
       "If there is any difference between the English and Spanish versions, the Spanish version prevails.",
     workContextNotice: "Don't paste code, credentials or client data.",

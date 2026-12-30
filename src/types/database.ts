@@ -576,6 +576,9 @@ export type Database = {
           created_by: string | null;
           created_at: string;
           updated_at: string;
+          pilot_starts_at: string;
+          pilot_ends_at: string;
+          invite_expires_at: string;
         };
         Insert: {
           id?: string;
@@ -587,6 +590,9 @@ export type Database = {
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
+          pilot_starts_at?: string;
+          pilot_ends_at?: string;
+          invite_expires_at?: string;
         };
         Update: {
           name?: string;
@@ -827,6 +833,13 @@ export type Database = {
           p_organization_id: string;
         };
         Returns: Json;
+      };
+      create_organization_invitation: {
+        Args: {
+          p_organization_id: string;
+          p_email: string;
+        };
+        Returns: string;
       };
       consume_daily_quota: {
         Args: {

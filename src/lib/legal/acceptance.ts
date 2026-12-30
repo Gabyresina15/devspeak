@@ -2,8 +2,8 @@ import "server-only";
 
 import {
   ACCOUNT_CONSENT_TYPES,
-  LEGAL_DOCUMENT_VERSION,
   ORG_ADMIN_CONSENT_TYPE,
+  currentVersionForConsent,
   type AccountConsentType,
 } from "@/lib/legal/constants";
 import { userHasCurrentAccountAcceptances } from "@/lib/legal/acceptance-query";
@@ -23,7 +23,7 @@ async function insertAcceptanceRow(params: {
   const { error } = await admin.from("legal_acceptances").insert({
     user_id: params.userId,
     consent_type: params.consentType,
-    document_version: LEGAL_DOCUMENT_VERSION,
+    document_version: currentVersionForConsent(params.consentType),
     org_id: params.orgId,
   });
 

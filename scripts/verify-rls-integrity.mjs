@@ -299,6 +299,23 @@ await assertAllowed("Positive control: UPDATE profiles.weekly_xp_goal", () =>
     .eq("id", uid)
 );
 
+// PR3: members must not read invite_code from the organizations table.
+{
+  const { data, error } = await supabase
+    .from("organizations")
+    .select("invite_code")
+    .limit(1);
+  const denied = error?.code === "42501" || error?.code === "42703";
+  results.push({
+    check: "SEC-05: member SELECT organizations.invite_code",
+    expected: "42501 / 42703",
+    actual: error
+      ? `${error.code ?? "NO_CODE"}: ${error.message}`
+      : `ALLOWED ${JSON.stringify(data)}`,
+    pass: denied,
+  });
+}
+
 // PR2: a signed-in user must not be able to rewrite organization ownership.
 await assertPermissionDenied42501(
   "SEC-04a: UPDATE organizations.created_by",

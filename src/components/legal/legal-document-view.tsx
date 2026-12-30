@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Terminal } from "lucide-react";
 import { LEGAL_CHECKBOX_COPY } from "@/lib/legal/copy";
 import {
-  LEGAL_DOCUMENT_VERSION,
+  LEGAL_DOCUMENT_VERSIONS,
   type LegalLocale,
 } from "@/lib/legal/constants";
 import { getLegalMarkdown, type LegalDocumentKind } from "@/lib/legal/documents";
@@ -60,7 +60,9 @@ export function LegalDocumentView({ kind, locale }: LegalDocumentViewProps) {
         <p className="mb-6 rounded-lg border border-border/70 bg-card/60 px-3 py-2 text-xs text-muted-foreground">
           {copy.spanishPrevails}{" "}
           <span className="font-mono text-[11px]">
-            {LEGAL_DOCUMENT_VERSION}
+            {kind === "privacy"
+              ? LEGAL_DOCUMENT_VERSIONS.privacy
+              : LEGAL_DOCUMENT_VERSIONS.terms}
           </span>
         </p>
         <article lang={locale}>{renderLegalMarkdown(markdown)}</article>

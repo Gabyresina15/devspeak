@@ -45,7 +45,17 @@ If you do not provide account data, we cannot provide the service.
 
 ## 5. What the organization sees
 
-The organization's administrator sees **your display name and aggregated scores** of its team. **They do not see your transcripts or your email.** Other team members do not see your data.
+The organization's administrator sees a team progress report with the following data for each participant:
+
+- your display name, track and development role;
+- your initial and current CEFR level;
+- your average score and its trend, and your scores in the four skills;
+- the number of sessions, units, listening exercises and exams you completed;
+- whether you were active in the last 7 days (yes or no).
+
+They also see team-level data: the average and distribution of CEFR levels, the most common improvement areas (without names, and only when at least 3 participants have data) and the status of the invitations they sent. While an invitation is pending they see the email it was sent to; once accepted, they see your display name.
+
+**They do not see your transcripts, your answers, your individual improvement areas, your activity times or how long you practice, or your email.** Other team members do not see your data.
 
 ## 6. Certificates with a public link
 

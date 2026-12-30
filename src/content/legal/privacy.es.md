@@ -43,7 +43,17 @@ Si no nos das los datos de cuenta, no podemos prestarte el servicio.
 
 ## 5. Qué ve la organización
 
-La persona administradora de la organización ve **tu nombre visible y puntajes agregados** de su equipo. **No ve tus transcripciones ni tu email.** Los demás miembros del equipo no ven tus datos.
+La persona administradora de la organización ve un reporte de avance de su equipo con estos datos de cada participante:
+
+- tu nombre visible, tu track y tu rol de desarrollo;
+- tu nivel CEFR inicial y actual;
+- tu puntaje promedio y su evolución, y tus puntajes en las cuatro habilidades;
+- la cantidad de sesiones, unidades, prácticas de listening y exámenes que completaste;
+- si estuviste activo en los últimos 7 días (sí o no).
+
+También ve datos del equipo en conjunto: el promedio y la distribución de niveles CEFR, las áreas de mejora más frecuentes (sin nombres, y solo cuando hay al menos 3 participantes con datos) y el estado de las invitaciones que envió. Mientras una invitación está pendiente ve el email al que la mandó; una vez aceptada, ve tu nombre visible.
+
+**No ve tus transcripciones, tus respuestas, tus áreas de mejora individuales, tus horarios ni el tiempo que practicás, ni tu email.** Los demás miembros del equipo no ven tus datos.
 
 ## 6. Certificados con enlace público
 

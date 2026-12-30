@@ -5,18 +5,10 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   Building2,
-  Check,
-  Copy,
-  Download,
-  Flame,
   Loader2,
   LogOut,
-  Printer,
-  RefreshCw,
   ShieldCheck,
-  Trash2,
   UserPlus,
-  Users,
 } from "lucide-react";
 import {
   computeCefrStepDelta,
@@ -26,7 +18,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 
 export interface TeamMembershipOption {
@@ -43,7 +34,7 @@ interface TeamWorkspaceProps {
   spanishSupport: boolean;
 }
 
-const SEAT_PRESETS = [5, 15, 30] as const;
+const SEAT_PRESETS = [2, 3, 5] as const;
 
 export function TeamWorkspace({
   currentUserId,
@@ -56,7 +47,8 @@ export function TeamWorkspace({
   const es = spanishSupport;
 
   const [orgName, setOrgName] = React.useState("");
-  const [seatLimit, setSeatLimit] = React.useState<number>(15);
+  const [seatLimit, setSeatLimit] = React.useState<number>(5);
+  const [inviteEmail, setInviteEmail] = React.useState("");
   const [joinCodeInput, setJoinCodeInput] = React.useState("");
   const [busyAction, setBusyAction] = React.useState<string | null>(null);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
@@ -211,6 +203,27 @@ export function TeamWorkspace({
     }
   }
 
+  async function handleInviteEmail(organizationId: string) {
+    setErrorMsg(null);
+    setBusyAction("invite");
+    try {
+      const res = await fetch("/api/team/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, email: inviteEmail.trim() }),
+      });
+      const payload = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setErrorMsg(payload.error ?? "Could not save invitation.");
+        return;
+      }
+      setInviteEmail("");
+      router.refresh();
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function handleCopyInviteLink(inviteCode: string) {
     const url = `${appOrigin}/join/${inviteCode}`;
     try {
@@ -238,7 +251,7 @@ export function TeamWorkspace({
   return (
     <div className="space-y-8">
       {/* Header */}
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border/45 pb-5">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border/45 pb-5 print-hide">
         <div className="space-y-1">
           <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-primary">
             <Building2 className="h-3.5 w-3.5" />
@@ -258,7 +271,7 @@ export function TeamWorkspace({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
+        <div className="flex flex-wrap items-center gap-2 print-hide">
           {memberships.length > 1 && (
             <select
               aria-label="Switch organization"
@@ -305,7 +318,7 @@ export function TeamWorkspace({
 
       {/* Create or Join Team Panel */}
       {(showCreateForm || !activeReport) && (
-        <section className="grid gap-5 md:grid-cols-2 print:hidden">
+        <section className="grid gap-5 md:grid-cols-2 print-hide">
           <form
             onSubmit={handleCreateOrg}
             className="space-y-4 rounded-2xl border border-primary/30 bg-card/55 p-5"
@@ -381,8 +394,18 @@ export function TeamWorkspace({
                       Términos y Condiciones
                     </a>{" "}
                     en nombre de mi organización y que informaré a los
-                    participantes del piloto que la organización verá su nombre
-                    visible y sus puntajes agregados.
+                    participantes del piloto que la organización verá el reporte
+                    de avance descrito en la{" "}
+                    <a
+                      href="/privacy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-primary hover:underline"
+                    >
+                      Política de Privacidad
+                    </a>{" "}
+                    (nivel, puntajes, actividad completada y si estuvieron
+                    activos en la última semana), sin transcripciones ni emails.
                   </>
                 ) : (
                   <>
@@ -396,8 +419,18 @@ export function TeamWorkspace({
                       Terms and Conditions
                     </a>{" "}
                     on behalf of my organization, and that I will inform pilot
-                    participants that the organization will see their display
-                    name and aggregated scores.
+                    participants that the organization will see the progress
+                    report described in the{" "}
+                    <a
+                      href="/privacy?lang=en"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-primary hover:underline"
+                    >
+                      Privacy Policy
+                    </a>{" "}
+                    (level, scores, completed activity and whether they were
+                    active in the last week), without transcripts or emails.
                   </>
                 )}
               </span>
@@ -514,33 +547,19 @@ export function TeamWorkspace({
         (activeReport.viewerRole === "owner" ||
           activeReport.viewerRole === "admin") &&
         activeReport.summary && (
-          <div className="space-y-8">
-            {/* Invite & Export Executive Bar */}
-            <section className="flex flex-col justify-between gap-4 rounded-2xl border border-primary/30 bg-card/55 p-5 lg:flex-row lg:items-center print:hidden">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-                  <span className="rounded bg-primary/15 px-2 py-0.5 font-semibold uppercase text-primary">
-                    {activeReport.organization.planTier}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {activeReport.organization.memberCount}/
-                    {activeReport.organization.seatLimit} seats active
-                  </span>
-                  {activeReport.organization.inviteCode && (
-                    <span className="text-foreground">
-                      • Code:{" "}
-                      <strong>{activeReport.organization.inviteCode}</strong>
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {es
-                    ? "Compartí el link en Slack/WhatsApp para sumar developers al instante:"
-                    : "Share this invite link on Slack to onboard engineers in 1 click:"}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
+          <div className="print-report space-y-6">
+            <section className="space-y-3 rounded-2xl border border-primary/30 bg-card/55 p-5 print:border-0 print:bg-white print:p-0">
+              <p className="text-sm font-medium text-foreground">
+                {activeReport.headline}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Pilot {activeReport.organization.pilotStartsAt.slice(0, 10)} →{" "}
+                {activeReport.organization.pilotEndsAt.slice(0, 10)}
+                {activeReport.organization.pilotActive
+                  ? ""
+                  : " · ended, report is read-only"}
+              </p>
+              <div className="flex flex-wrap items-center gap-2 print-hide">
                 {activeReport.organization.inviteCode && (
                   <>
                     <Button
@@ -552,337 +571,221 @@ export function TeamWorkspace({
                         )
                       }
                     >
-                      {copiedInvite ? (
-                        <Check className="h-3.5 w-3.5" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                      {copiedInvite
-                        ? es
-                          ? "Link copiado"
-                          : "Link Copied"
-                        : es
-                          ? "Copiar link de invitación"
-                          : "Copy Invite Link"}
+                      {copiedInvite ? "Link Copied" : "Copy Invite Link"}
                     </Button>
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      title="Rotate invite code"
                       disabled={busyAction === "rotate"}
                       onClick={() =>
-                        void handleRotateInviteCode(
-                          activeReport.organization.id
-                        )
+                        void handleRotateInviteCode(activeReport.organization.id)
                       }
                     >
-                      <RefreshCw
-                        className={cn(
-                          "h-3.5 w-3.5",
-                          busyAction === "rotate" && "animate-spin"
-                        )}
-                      />
+                      Rotate code
                     </Button>
                   </>
                 )}
-
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={() => handleExportCsv(activeReport)}
                 >
-                  <Download className="h-3.5 w-3.5" />
                   Export CSV
                 </Button>
-
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={() => window.print()}
                 >
-                  <Printer className="h-3.5 w-3.5" />
                   Print / PDF
                 </Button>
               </div>
+              {activeReport.organization.pilotActive && (
+                <form
+                  className="flex flex-wrap items-end gap-2 print-hide"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void handleInviteEmail(activeReport.organization.id);
+                  }}
+                >
+                  <div className="space-y-1">
+                    <Label htmlFor="inviteEmail" className="text-xs">
+                      Invite by email
+                    </Label>
+                    <Input
+                      id="inviteEmail"
+                      type="email"
+                      value={inviteEmail}
+                      onChange={(e) => setInviteEmail(e.target.value)}
+                      placeholder="dev@company.com"
+                    />
+                  </div>
+                  <Button type="submit" size="sm" disabled={!inviteEmail.trim()}>
+                    Save invitation
+                  </Button>
+                </form>
+              )}
             </section>
 
-            {/* Privacy Guarantee Line */}
-            <p className="flex items-center gap-2 text-xs text-muted-foreground">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
-              <span>
-                {es
-                  ? "Reporte CTO / RRHH con privacidad garantizada: muestra evolución CEFR, consistencia y desempeño sin exponer transcripciones privadas del equipo."
-                  : "Privacy-first CTO & HR report: tracks CEFR progression, weekly consistency, and exam readiness without exposing private learner transcripts."}
-              </span>
-            </p>
-
-            {/* 4-Metric Executive Strip */}
-            <section className="grid grid-cols-2 gap-y-5 border-y border-border/45 py-5 sm:grid-cols-4 sm:gap-y-0 sm:divide-x sm:divide-border/45">
-              <div className="pr-4 sm:px-5 sm:first:pl-0">
-                <span className="text-[11px] font-medium text-muted-foreground">
-                  {es ? "Activos (7 días)" : "Active Devs (7d)"}
-                </span>
-                <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">
-                  {activeReport.summary.activeMembers7d}/
-                  {activeReport.organization.memberCount}
+            <section className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-border/60 p-4">
+                <p className="text-xs text-muted-foreground">Team average</p>
+                <p className="mt-1 font-mono text-2xl">
+                  {activeReport.summary.avgCommunicationScore ?? "—"}
                 </p>
-                <p className="mt-0.5 font-mono text-[11px] text-emerald-300">
-                  {activeReport.summary.weeklyAdoptionPercent}% weekly adoption
+                <p className="text-xs text-muted-foreground">
+                  Based on {activeReport.summary.scoredSessionCount} scored
+                  sessions
                 </p>
               </div>
-
-              <div className="pl-4 sm:px-5">
-                <span className="text-[11px] font-medium text-muted-foreground">
-                  {es ? "Puntaje promedio" : "Team Avg Score"}
-                </span>
-                <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-primary">
-                  {activeReport.summary.avgCommunicationScore !== null
-                    ? `${activeReport.summary.avgCommunicationScore}/100`
-                    : "—"}
-                </p>
-                <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                  4-skill communication avg
-                </p>
-              </div>
-
-              <div className="pr-4 sm:px-5">
-                <span className="text-[11px] font-medium text-muted-foreground">
-                  {es ? "Ascensos CEFR" : "CEFR Promotions"}
-                </span>
-                <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-300">
-                  {activeReport.summary.totalExamPasses}
-                </p>
-                <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                  official non-compensatory
-                </p>
-              </div>
-
-              <div className="pl-4 sm:px-5 sm:last:pr-0">
-                <span className="text-[11px] font-medium text-muted-foreground">
-                  {es ? "Sesiones totales" : "Completed Sessions"}
-                </span>
-                <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">
+              <div className="rounded-xl border border-border/60 p-4">
+                <p className="text-xs text-muted-foreground">Completed sessions</p>
+                <p className="mt-1 font-mono text-2xl">
                   {activeReport.summary.totalCompletedSessions}
                 </p>
-                <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                  standups, PRs, async &amp; voice
+              </div>
+              <div className="rounded-xl border border-border/60 p-4">
+                <p className="text-xs text-muted-foreground">CEFR distribution</p>
+                <p className="mt-1 text-sm">
+                  {activeReport.cefrDistribution
+                    .map((row) => `${row.level}: ${row.count}`)
+                    .join(" · ") || "—"}
                 </p>
               </div>
             </section>
 
-            {/* CEFR Cohort Breakdown */}
-            <section className="space-y-3">
-              <h2 className="text-sm font-semibold">
-                {es
-                  ? "Distribución de Nivel CEFR del Equipo"
-                  : "Team CEFR Level Distribution"}
-              </h2>
-              <div className="flex flex-wrap gap-2">
-                {activeReport.cefrDistribution.map((item) => (
-                  <div
-                    key={item.level}
-                    className="flex items-center gap-2 rounded-lg border border-border/60 bg-card/40 px-3 py-1.5 font-mono text-xs"
-                  >
-                    <span className="font-semibold text-primary">
-                      CEFR {item.level}
-                    </span>
-                    <span className="text-muted-foreground">
-                      {item.count} dev{item.count === 1 ? "" : "s"}
-                    </span>
-                  </div>
-                ))}
-              </div>
+            <section className="overflow-x-auto rounded-xl border border-border/60">
+              <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border/50 text-[10px] uppercase tracking-wider text-muted-foreground">
+                    <th className="px-3 py-2">Name</th>
+                    <th className="px-3 py-2">Track / role</th>
+                    <th className="px-3 py-2">CEFR</th>
+                    <th className="px-3 py-2">Score</th>
+                    <th className="px-3 py-2">Skills</th>
+                    <th className="px-3 py-2">Completed</th>
+                    <th className="px-3 py-2">Active 7d</th>
+                    <th className="px-3 py-2 print-hide">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {activeReport.members.map((member) => {
+                    const delta = computeCefrStepDelta(
+                      member.initialCefr,
+                      member.currentCefr
+                    );
+                    const canRemove =
+                      member.orgRole !== "owner" &&
+                      member.userId !== currentUserId;
+                    const canTransfer =
+                      activeReport.viewerRole === "owner" &&
+                      member.userId !== currentUserId;
+                    return (
+                      <tr key={member.userId} className="border-b border-border/40">
+                        <td className="px-3 py-2 font-medium">{member.displayName}</td>
+                        <td className="px-3 py-2">
+                          {member.track} · {member.orgRole}
+                        </td>
+                        <td className="px-3 py-2 font-mono">
+                          {member.initialCefr ?? "—"} → {member.currentCefr ?? "—"}
+                          {delta !== 0 ? ` (${delta > 0 ? "+" : ""}${delta})` : ""}
+                        </td>
+                        <td className="px-3 py-2 font-mono">
+                          {member.avgScore ?? "—"}
+                          {member.scoreStart !== null
+                            ? ` · start ${member.scoreStart}`
+                            : ""}
+                          <div className="text-[10px] text-muted-foreground">
+                            {member.scoredSessions} scored / {member.completedSessions} sessions
+                          </div>
+                        </td>
+                        <td className="px-3 py-2 font-mono">
+                          C {member.clarityScore ?? "—"} · G {member.grammarScore ?? "—"} · N{" "}
+                          {member.naturalnessScore ?? "—"} · V {member.vocabularyScore ?? "—"}
+                        </td>
+                        <td className="px-3 py-2 font-mono">
+                          {member.unitsCompleted} units · {member.listeningCompleted} listening ·{" "}
+                          {member.examsCompleted} exams
+                        </td>
+                        <td className="px-3 py-2">
+                          {member.activeLast7Days ? "Yes" : "No"}
+                        </td>
+                        <td className="px-3 py-2 print-hide">
+                          {canTransfer && (
+                            <button
+                              type="button"
+                              className="mr-2 text-[10px] text-primary"
+                              onClick={() =>
+                                void handleTransferOwnership(
+                                  activeReport.organization.id,
+                                  member.userId
+                                )
+                              }
+                            >
+                              Make owner
+                            </button>
+                          )}
+                          {canRemove && (
+                            <button
+                              type="button"
+                              className="text-[10px] text-red-300"
+                              onClick={() =>
+                                void handleRemoveOrLeave(
+                                  activeReport.organization.id,
+                                  member.userId
+                                )
+                              }
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </section>
 
-            {/* Developer Progress Roster Table */}
-            <section className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
-                  <Users className="h-4 w-4 text-primary" />
-                  {es
-                    ? `Progreso por Developer (${activeReport.members.length})`
-                    : `Engineer Progress Roster (${activeReport.members.length})`}
-                </h2>
-              </div>
+            <section className="rounded-xl border border-border/60 p-4">
+              <h2 className="text-sm font-semibold">Team improvement areas</h2>
+              {activeReport.teamWeakAreasHidden ? (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Team improvement areas appear after at least 3 participants have
+                  practice data.
+                </p>
+              ) : (
+                <ul className="mt-2 list-disc pl-5 text-xs">
+                  {activeReport.teamWeakAreas.map((area) => (
+                    <li key={area.category}>
+                      {area.category}: {area.count}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
 
-              <div className="overflow-x-auto rounded-xl border border-border/60 bg-card/35">
-                <table className="w-full min-w-[740px] border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-border/50 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                      <th className="px-4 py-3">Engineer</th>
-                      <th className="px-4 py-3">CEFR Progress</th>
-                      <th className="px-4 py-3">Consistency (14d)</th>
-                      <th className="px-4 py-3">Output &amp; Score</th>
-                      <th className="px-4 py-3">Path &amp; Calls</th>
-                      <th className="px-4 py-3">Weekly Goal</th>
-                      <th className="px-4 py-3 text-right print:hidden">
-                        Action
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/40">
-                    {activeReport.members.map((member) => {
-                      const delta = computeCefrStepDelta(
-                        member.initialCefr,
-                        member.currentCefr
-                      );
-                      const weeklyPct = Math.min(
-                        100,
-                        Math.round(
-                          (member.weeklyXp /
-                            Math.max(1, member.weeklyXpGoal)) *
-                            100
-                        )
-                      );
-                      const canRemove =
-                        member.orgRole !== "owner" &&
-                        member.userId !== currentUserId;
-                      const canTransfer =
-                        activeReport.viewerRole === "owner" &&
-                        member.userId !== currentUserId;
-
-                      return (
-                        <tr
-                          key={member.userId}
-                          className="transition-colors hover:bg-white/[0.02]"
-                        >
-                          <td className="px-4 py-3.5">
-                            <p className="font-medium text-foreground">
-                              {member.displayName}
-                            </p>
-                            <p className="font-mono text-[10px] text-muted-foreground">
-                              {member.devRole} • {member.orgRole}
-                            </p>
-                          </td>
-
-                          <td className="px-4 py-3.5 font-mono">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-muted-foreground">
-                                {member.initialCefr ?? "—"}
-                              </span>
-                              <span className="text-muted-foreground">→</span>
-                              <span className="font-semibold text-primary">
-                                {member.currentCefr ?? "—"}
-                              </span>
-                              {delta > 0 && (
-                                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-                                  +{delta}
-                                </span>
-                              )}
-                            </div>
-                            {member.cefrLevelSource === "self_reported_ef_set" && (
-                              <p className="mt-0.5 text-[10px] text-amber-300/90">
-                                Self-reported (EF SET)
-                              </p>
-                            )}
-                            {member.cefrLevelSource === "verified_exam" && (
-                              <p className="mt-0.5 text-[10px] text-emerald-300/90">
-                                Verified 4-skill exam
-                              </p>
-                            )}
-                            {member.examsPassed > 0 && (
-                              <p className="mt-0.5 text-[10px] text-emerald-300">
-                                {member.examsPassed} certified exam
-                                {member.examsPassed === 1 ? "" : "s"}
-                              </p>
-                            )}
-                          </td>
-
-                          <td className="px-4 py-3.5 font-mono">
-                            <div className="flex items-center gap-1.5">
-                              <Flame className="h-3.5 w-3.5 text-amber-400" />
-                              <span className="text-foreground">
-                                {member.currentStreak}d
-                              </span>
-                              <span className="text-muted-foreground">
-                                • {member.activeDays14d}/14d
-                              </span>
-                            </div>
-                            <p className="mt-0.5 text-[10px] text-muted-foreground">
-                              Last: {member.lastPracticeDate ?? "never"}
-                            </p>
-                          </td>
-
-                          <td className="px-4 py-3.5 font-mono">
-                            <p className="text-foreground">
-                              {member.avgScore !== null
-                                ? `${member.avgScore}/100`
-                                : "—"}
-                            </p>
-                            <p className="text-[10px] text-muted-foreground">
-                              {member.completedSessions} sessions
-                            </p>
-                          </td>
-
-                          <td className="px-4 py-3.5 font-mono text-muted-foreground">
-                            <p>{member.learnUnitsDone}/16 units</p>
-                            <p className="text-[10px]">
-                              {member.listeningCallsPassed}/6 calls
-                            </p>
-                          </td>
-
-                          <td className="w-36 px-4 py-3.5">
-                            <div className="mb-1 flex justify-between font-mono text-[10px] text-muted-foreground">
-                              <span>
-                                {member.weeklyXp}/{member.weeklyXpGoal}
-                              </span>
-                              <span>{weeklyPct}%</span>
-                            </div>
-                            <Progress value={weeklyPct} className="h-1.5" />
-                          </td>
-
-                          <td className="px-4 py-3.5 text-right print:hidden">
-                            <div className="flex items-center justify-end gap-1">
-                              {canTransfer && (
-                                <button
-                                  type="button"
-                                  title="Transfer ownership"
-                                  disabled={
-                                    busyAction === `transfer:${member.userId}`
-                                  }
-                                  onClick={() =>
-                                    void handleTransferOwnership(
-                                      activeReport.organization.id,
-                                      member.userId
-                                    )
-                                  }
-                                  className="rounded px-2 py-1 text-[10px] text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
-                                >
-                                  Make owner
-                                </button>
-                              )}
-                              {canRemove && (
-                                <button
-                                  type="button"
-                                  title="Remove member"
-                                  disabled={
-                                    busyAction === `remove:${member.userId}`
-                                  }
-                                  onClick={() =>
-                                    void handleRemoveOrLeave(
-                                      activeReport.organization.id,
-                                      member.userId
-                                    )
-                                  }
-                                  className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-red-300"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+            <section className="rounded-xl border border-border/60 p-4">
+              <h2 className="text-sm font-semibold">Invitations</h2>
+              <ul className="mt-2 space-y-1 text-xs">
+                {activeReport.invitations.length === 0 && (
+                  <li className="text-muted-foreground">No invitations yet.</li>
+                )}
+                {activeReport.invitations.map((invite) => (
+                  <li key={invite.id}>
+                    {invite.status === "pending"
+                      ? `Pending · ${invite.email}`
+                      : `Accepted · ${invite.displayName}`}
+                  </li>
+                ))}
+              </ul>
             </section>
           </div>
         )}
+
     </div>
   );
 }

@@ -1,6 +1,16 @@
-export const LEGAL_DOCUMENT_VERSION = "2026-12-30" as const;
+export const LEGAL_DOCUMENT_VERSIONS = {
+  terms: "2026-12-30",
+  privacy: "2026-12-31",
+  age_18: "2026-12-30",
+  us_transfer: "2026-12-30",
+  org_admin: "2026-12-31",
+} as const;
 
-export type LegalDocumentVersion = typeof LEGAL_DOCUMENT_VERSION;
+/** @deprecated Use LEGAL_DOCUMENT_VERSIONS. Kept for older imports. */
+export const LEGAL_DOCUMENT_VERSION = LEGAL_DOCUMENT_VERSIONS.privacy;
+
+export type LegalDocumentVersion =
+  (typeof LEGAL_DOCUMENT_VERSIONS)[keyof typeof LEGAL_DOCUMENT_VERSIONS];
 
 export const ACCOUNT_CONSENT_TYPES = [
   "terms",
@@ -34,13 +44,20 @@ export function isAccountConsentType(
   return (ACCOUNT_CONSENT_TYPES as readonly string[]).includes(value);
 }
 
+export function currentVersionForConsent(
+  consentType: LegalConsentType
+): string {
+  return LEGAL_DOCUMENT_VERSIONS[consentType];
+}
+
 export function hasCurrentAccountAcceptances(
   rows: ReadonlyArray<{ consent_type: string; document_version: string }>
 ): boolean {
-  const accepted = new Set(
-    rows
-      .filter((row) => row.document_version === LEGAL_DOCUMENT_VERSION)
-      .map((row) => row.consent_type)
+  return ACCOUNT_CONSENT_TYPES.every((type) =>
+    rows.some(
+      (row) =>
+        row.consent_type === type &&
+        row.document_version === LEGAL_DOCUMENT_VERSIONS[type]
+    )
   );
-  return ACCOUNT_CONSENT_TYPES.every((type) => accepted.has(type));
 }

@@ -43,6 +43,36 @@
   }
 }
 
+@media print {
+  html,
+  body,
+  main,
+  .print-report {
+    background: #fff !important;
+    color: #111 !important;
+  }
+  .print-report,
+  .print-report * {
+    color: #111 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+  .print-report table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+  }
+  .print-report th,
+  .print-report td {
+    border: 1px solid #ccc;
+    padding: 4px 6px;
+  }
+  nav,
+  .print-hide {
+    display: none !important;
+  }
+}
+
 /* Subtle Linear-inspired surface & grid utilities */
 .bg-grid-subtle {
   background-size: 32px 32px;

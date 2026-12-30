@@ -198,7 +198,7 @@ export function WorkspaceNav({
       {/* DESKTOP SLIM LEFT SIDEBAR (3 clean groups — zero Hick's Law clutter) */}
       <aside
         aria-label="Workspace Sidebar"
-        className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-60 md:flex-col md:border-r md:border-border/45 md:bg-zinc-950/75 md:backdrop-blur-md"
+        className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-60 md:flex-col md:border-r md:border-border/45 md:bg-zinc-950/75 md:backdrop-blur-md print-hide"
       >
         {/* Top Brand + Discreet Home Link */}
         <div className="flex h-14 items-center justify-between px-4">

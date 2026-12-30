@@ -2,64 +2,140 @@ import { z } from "zod";
 import { CEFR_LEVELS } from "@/lib/validations/domain";
 import type { CefrLevel } from "@/types/database";
 
-export const TeamMemberReportSchema = z.object({
-  userId: z.string().uuid(),
-  orgRole: z.enum(["owner", "admin", "member"]),
-  displayName: z.string(),
-  devRole: z.string(),
-  initialCefr: z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]).nullable(),
-  currentCefr: z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]).nullable(),
-  cefrLevelSource: z
-    .enum(["placement_test", "verified_exam", "self_reported_ef_set"])
-    .optional()
-    .default("placement_test"),
-  currentStreak: z.number(),
-  longestStreak: z.number(),
-  weeklyXp: z.number(),
-  weeklyXpGoal: z.number(),
-  totalXp: z.number(),
-  activeDays14d: z.number(),
-  completedSessions: z.number(),
-  avgScore: z.number().nullable(),
-  learnUnitsDone: z.number(),
-  listeningCallsPassed: z.number(),
-  examsPassed: z.number(),
-  lastPracticeDate: z.string().nullable(),
-  joinedAt: z.string(),
-});
+export const FORBIDDEN_REPORT_KEYS = [
+  "activeDays14d",
+  "lastPracticeDate",
+  "weeklyXp",
+  "weeklyXpGoal",
+  "currentStreak",
+  "longestStreak",
+  "totalXp",
+  "listeningCallsPassed",
+  "learnUnitsDone",
+  "email",
+  "transcript",
+  "practiceMinutes",
+  "weakAreas",
+] as const;
+
+export const TeamMemberReportSchema = z
+  .object({
+    userId: z.string().uuid(),
+    orgRole: z.enum(["owner", "admin", "member"]),
+    displayName: z.string(),
+    devRole: z.string(),
+    track: z.string(),
+    initialCefr: z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]).nullable(),
+    currentCefr: z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]).nullable(),
+    completedSessions: z.number(),
+    scoredSessions: z.number(),
+    avgScore: z.number().nullable(),
+    scoreStart: z.number().nullable(),
+    clarityScore: z.number().nullable(),
+    grammarScore: z.number().nullable(),
+    naturalnessScore: z.number().nullable(),
+    vocabularyScore: z.number().nullable(),
+    unitsCompleted: z.number(),
+    listeningCompleted: z.number(),
+    examsCompleted: z.number(),
+    activeLast7Days: z.boolean(),
+  })
+  .strict();
 
 export type TeamMemberReport = z.infer<typeof TeamMemberReportSchema>;
 
-export const TeamReportPayloadSchema = z.object({
-  organization: z.object({
-    id: z.string().uuid(),
-    name: z.string(),
-    slug: z.string(),
-    planTier: z.enum(["pilot", "team", "enterprise"]),
-    seatLimit: z.number(),
-    memberCount: z.number(),
-    inviteCode: z.string().nullable(),
-  }),
-  viewerRole: z.enum(["owner", "admin", "member"]),
-  summary: z
+export const TeamInvitationSchema = z.union([
+  z
     .object({
-      activeMembers7d: z.number(),
-      weeklyAdoptionPercent: z.number(),
-      totalCompletedSessions: z.number(),
-      totalExamPasses: z.number(),
-      avgCommunicationScore: z.number().nullable(),
+      id: z.string().uuid(),
+      status: z.literal("pending"),
+      email: z.string(),
     })
-    .nullable(),
-  cefrDistribution: z.array(
-    z.object({
-      level: z.string(),
-      count: z.number(),
+    .strict(),
+  z
+    .object({
+      id: z.string().uuid(),
+      status: z.literal("accepted"),
+      displayName: z.string(),
     })
-  ),
-  members: z.array(TeamMemberReportSchema),
-});
+    .strict(),
+]);
+
+export const TeamReportPayloadSchema = z
+  .object({
+    organization: z
+      .object({
+        id: z.string().uuid(),
+        name: z.string(),
+        slug: z.string(),
+        planTier: z.enum(["pilot", "team", "enterprise"]),
+        seatLimit: z.number(),
+        memberCount: z.number(),
+        inviteCode: z.string().nullable(),
+        inviteExpiresAt: z.string().nullable(),
+        pilotStartsAt: z.string(),
+        pilotEndsAt: z.string(),
+        pilotActive: z.boolean(),
+      })
+      .strict(),
+    viewerRole: z.enum(["owner", "admin", "member"]),
+    summary: z
+      .object({
+        totalCompletedSessions: z.number(),
+        scoredSessionCount: z.number(),
+        avgCommunicationScore: z.number().nullable(),
+      })
+      .strict()
+      .nullable(),
+    cefrDistribution: z.array(
+      z.object({
+        level: z.string(),
+        count: z.number(),
+      })
+    ),
+    members: z.array(TeamMemberReportSchema),
+    teamWeakAreas: z.array(
+      z.object({
+        category: z.string(),
+        count: z.number(),
+      })
+    ),
+    teamWeakAreasHidden: z.boolean(),
+    invitations: z.array(TeamInvitationSchema),
+    headline: z.string().nullable(),
+  })
+  .strict();
 
 export type TeamReportPayload = z.infer<typeof TeamReportPayloadSchema>;
+
+export function reportContainsForbiddenFields(payload: unknown): string[] {
+  const found: string[] = [];
+  const visit = (value: unknown, path: string) => {
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => visit(item, `${path}[${index}]`));
+      return;
+    }
+    if (value && typeof value === "object") {
+      for (const [key, child] of Object.entries(value)) {
+        const pendingInviteEmail =
+          key === "email" &&
+          value &&
+          typeof value === "object" &&
+          "status" in value &&
+          (value as { status?: string }).status === "pending";
+        if (
+          (FORBIDDEN_REPORT_KEYS as readonly string[]).includes(key) &&
+          !pendingInviteEmail
+        ) {
+          found.push(path ? `${path}.${key}` : key);
+        }
+        visit(child, path ? `${path}.${key}` : key);
+      }
+    }
+  };
+  visit(payload, "");
+  return found;
+}
 
 export function computeCefrStepDelta(
   initial: CefrLevel | null,
@@ -72,10 +148,6 @@ export function computeCefrStepDelta(
   return endIdx - startIdx;
 }
 
-/**
- * Neutralizes spreadsheet CSV formula injection (leading =, +, -, @, tab, CR)
- * and applies RFC 4180 quoting so CTO/HR Excel/Sheets exports are always safe.
- */
 export function sanitizeCsvCell(raw: string | number | null | undefined): string {
   const str = raw === null || raw === undefined ? "" : String(raw);
   const trimmedFormula = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
@@ -87,49 +159,45 @@ export function sanitizeCsvCell(raw: string | number | null | undefined): string
 
 export function generateTeamReportCsv(report: TeamReportPayload): string {
   const headers = [
-    "Engineer",
+    "Display Name",
     "Track",
-    "Org Role",
+    "Role",
     "Initial CEFR",
     "Current CEFR",
-    "Level Gain",
-    "Active Days (14d)",
-    "Current Streak (d)",
-    "Weekly XP",
-    "Weekly XP Goal",
+    "CEFR Change",
+    "Average Score",
+    "Score At Pilot Start",
+    "Clarity",
+    "Grammar",
+    "Naturalness",
+    "Vocabulary",
     "Completed Sessions",
-    "Avg Score (/100)",
-    "Guided Units (/16)",
-    "Listening Calls (/6)",
-    "CEFR Exams Passed",
-    "Last Active Date",
-    "Level Verification",
+    "Units Completed",
+    "Listening Completed",
+    "Exams Completed",
+    "Active Last 7 Days",
   ];
 
   const rows = report.members.map((m) => {
     const delta = computeCefrStepDelta(m.initialCefr, m.currentCefr);
     return [
       m.displayName,
+      m.track,
       m.devRole,
-      m.orgRole,
-      m.initialCefr ?? "pending",
-      m.currentCefr ?? "pending",
-      delta > 0 ? `+${delta}` : String(delta),
-      m.activeDays14d,
-      m.currentStreak,
-      m.weeklyXp,
-      m.weeklyXpGoal,
-      m.completedSessions,
+      m.initialCefr ?? "",
+      m.currentCefr ?? "",
+      delta,
       m.avgScore ?? "",
-      m.learnUnitsDone,
-      m.listeningCallsPassed,
-      m.examsPassed,
-      m.lastPracticeDate ?? "never",
-      m.cefrLevelSource === "verified_exam"
-        ? "Verified Exam"
-        : m.cefrLevelSource === "self_reported_ef_set"
-          ? "Self-reported (EF SET)"
-          : "Internal Placement",
+      m.scoreStart ?? "",
+      m.clarityScore ?? "",
+      m.grammarScore ?? "",
+      m.naturalnessScore ?? "",
+      m.vocabularyScore ?? "",
+      m.completedSessions,
+      m.unitsCompleted,
+      m.listeningCompleted,
+      m.examsCompleted,
+      m.activeLast7Days ? "yes" : "no",
     ].map(sanitizeCsvCell);
   });
 
