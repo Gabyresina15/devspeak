@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/admin";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { AsyncEvaluateSchema } from "@/lib/validations/practice";
 import {
@@ -24,9 +28,9 @@ function clampScore(n: number): number {
 }
 
 export async function POST(request: Request) {
-  if (!getSupabaseEnv().isConfigured) {
+  if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
     return NextResponse.json(
-      { error: "Supabase is not configured." },
+      { error: "Server evaluation persistence is not configured." },
       { status: 503 }
     );
   }
@@ -91,32 +95,42 @@ export async function POST(request: Request) {
     input.explicitHintRequested;
 
   const providerStatus = checkAiProviderStatus();
+  if (!providerStatus.configured) {
+    return NextResponse.json(
+      {
+        error:
+          "AI async writing evaluator is currently unavailable. Your draft remains intact — please retry shortly.",
+        retryable: true,
+      },
+      { status: 503 }
+    );
+  }
+
+  const quota = await consumeUserDailyAiQuota(supabase, {
+    tokensDelta: 950,
+  });
+
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        error: `Daily AI quota reached (${quota.dailyLimit}/day). Your draft remains safely in the editor.`,
+      },
+      { status: 429 }
+    );
+  }
+
   let feedback: LlmAsyncWritingFeedback;
-  let fallbackNotice: string | null = null;
+  const fallbackNotice: string | null = null;
 
-  if (providerStatus.configured) {
-    const quota = await consumeUserDailyAiQuota(supabase, {
-      tokensDelta: 950,
-    });
-
-    if (!quota.allowed) {
-      return NextResponse.json(
-        {
-          error: `Daily AI quota reached (${quota.dailyLimit}/day). Your draft remains safely in the editor.`,
-        },
-        { status: 429 }
-      );
-    }
-
-    try {
-      const model = getLanguageModel("smart");
-      const system = buildAdaptiveSystemPrompt({
-        level: profile.cefr_level,
-        devRole: profile.dev_role,
-        immutableGuardrail: IMMUTABLE_SECURITY_GUARDRAIL,
-        spanishSupportOverride: profile.spanish_support_enabled,
-        explicitHintRequested: input.explicitHintRequested,
-        taskInstructions: `
+  try {
+    const model = getLanguageModel("smart");
+    const system = buildAdaptiveSystemPrompt({
+      level: profile.cefr_level,
+      devRole: profile.dev_role,
+      immutableGuardrail: IMMUTABLE_SECURITY_GUARDRAIL,
+      spanishSupportOverride: profile.spanish_support_enabled,
+      explicitHintRequested: input.explicitHintRequested,
+      taskInstructions: `
 TASK: Evaluate an asynchronous written engineering artifact (${input.module} — "${scenarioTitle}") and return 3-TIER STRUCTURED FEEDBACK:
 - Tier (a) "minimalGrammarCorrection": Fix ONLY grammar, tense, preposition, and spelling errors while preserving the learner's original voice and layout.
 - Tier (b) "seniorGlobalRewrite": Rewrite the message naturally as an experienced engineer in a top global distributed team (concise, high-signal, scannable, diplomatic).
@@ -128,92 +142,39 @@ ${
     : 'Set "scaffolding" to null.'
 }
 Extract real mistakes into "extractedErrors" using canonical snake_case patternKey identifiers.`,
-      });
+    });
 
-      const rawResult = await generateStrictStructuredObject({
-        model,
-        schema: LlmAsyncWritingFeedbackSchema,
-        schemaName: "AsyncThreeTierFeedback",
-        system,
-        prompt: `SCENARIO: ${template?.scenarioEn ?? scenarioTitle}\n\nLEARNER DRAFT:\n${isolated.wrappedSample}`,
-        temperature: 0.25,
-      });
+    const rawResult = await generateStrictStructuredObject({
+      model,
+      schema: LlmAsyncWritingFeedbackSchema,
+      schemaName: "AsyncThreeTierFeedback",
+      system,
+      prompt: `SCENARIO: ${template?.scenarioEn ?? scenarioTitle}\n\nLEARNER DRAFT:\n${isolated.wrappedSample}`,
+      temperature: 0.25,
+    });
 
-      feedback = {
-        ...rawResult,
-        clarityScore: clampScore(rawResult.clarityScore),
-        grammarScore: clampScore(rawResult.grammarScore),
-        naturalnessScore: clampScore(rawResult.naturalnessScore),
-        vocabularyScore: clampScore(rawResult.vocabularyScore),
-      };
-    } catch (err) {
-      fallbackNotice =
-        err instanceof Error
-          ? `AI evaluation encountered a temporary error (${err.message}). Preserved your draft and returned baseline structure review.`
-          : "AI evaluation temporarily unavailable. Preserved your draft.";
-      feedback = {
-        minimalGrammarCorrection: isolated.sanitizedText,
-        seniorGlobalRewrite: isolated.sanitizedText,
-        keyChangesExplanation: [
-          {
-            changeTitle: "Resilient Offline Fallback",
-            originalSegment: "External AI endpoint unreachable",
-            upgradedSegment: "Verify META_API_KEY and retry evaluation",
-            rationale:
-              "Your written draft was safely preserved without data loss.",
-          },
-        ],
-        toneAndImpactSummary:
-          "Draft stored safely. Retry once the external AI provider is reachable for full 3-tier rewrite analysis.",
-        clarityScore: 75,
-        grammarScore: 75,
-        naturalnessScore: 72,
-        vocabularyScore: 74,
-        workChunks: [
-          {
-            phrase: "Quick heads-up on the rollout timeline...",
-            targetCefr: iPlusOneLevel,
-            usageNote: "Proactive opener for async Slack/PR risk updates.",
-          },
-        ],
-        scaffolding: null,
-        extractedErrors: [],
-      };
-    }
-  } else {
-    fallbackNotice = `AI key (${providerStatus.missingEnvVar ?? "META_API_KEY"}) is not set in .env.local yet. Showing offline preview response.`;
     feedback = {
-      minimalGrammarCorrection: isolated.sanitizedText,
-      seniorGlobalRewrite: isolated.sanitizedText,
-      keyChangesExplanation: [
-        {
-          changeTitle: "Enable Meta Muse Smart Tier",
-          originalSegment: "META_API_KEY unconfigured",
-          upgradedSegment: "Configure META_API_KEY in .env.local",
-          rationale:
-            "Activates muse-spark-1.3 3-layer grammatical fix, senior global rewrite, and Error Vault extraction.",
-        },
-      ],
-      toneAndImpactSummary:
-        "Configure META_API_KEY in .env.local to unlock live 3-tier async engineering rewrites.",
-      clarityScore: 75,
-      grammarScore: 75,
-      naturalnessScore: 75,
-      vocabularyScore: 75,
-      workChunks: [
-        {
-          phrase: "Could we align on the trade-offs before merging?",
-          targetCefr: iPlusOneLevel,
-          usageNote: "Collaborative async call-to-action for PR reviews and RFCs.",
-        },
-      ],
-      scaffolding: null,
-      extractedErrors: [],
+      ...rawResult,
+      clarityScore: clampScore(rawResult.clarityScore),
+      grammarScore: clampScore(rawResult.grammarScore),
+      naturalnessScore: clampScore(rawResult.naturalnessScore),
+      vocabularyScore: clampScore(rawResult.vocabularyScore),
     };
+  } catch (err) {
+    console.error("[async-lab/evaluate] AI evaluation failed:", err);
+    return NextResponse.json(
+      {
+        error:
+          "AI writing evaluation failed temporarily. No fabricated scores were saved and your draft remains intact — please retry.",
+        retryable: true,
+      },
+      { status: 503 }
+    );
   }
 
-  // Persist completed async session + turn + extracted errors
-  const { data: session } = await supabase
+  // Persist completed async session + turn + extracted errors via server-only admin client
+  const admin = createSupabaseAdminClient();
+  const { data: session, error: sessionError } = await admin
     .from("practice_sessions")
     .insert({
       user_id: user.id,
@@ -238,20 +199,29 @@ Extract real mistakes into "extractedErrors" using canonical snake_case patternK
     .select("id")
     .single();
 
-  if (session) {
-    await supabase.from("session_turns").insert({
-      session_id: session.id,
-      user_id: user.id,
-      turn_index: 0,
-      actor: "user",
-      input_modality: "text",
-      content: isolated.sanitizedText,
-      structured_feedback: {
-        minimalGrammarCorrection: feedback.minimalGrammarCorrection,
-        seniorGlobalRewrite: feedback.seniorGlobalRewrite,
-        keyChangesCount: feedback.keyChangesExplanation.length,
-      },
-    });
+  if (sessionError || !session) {
+    return NextResponse.json(
+      { error: "Could not save your writing evaluation. Please retry." },
+      { status: 500 }
+    );
+  }
+
+  const { error: turnError } = await admin.from("session_turns").insert({
+    session_id: session.id,
+    user_id: user.id,
+    turn_index: 0,
+    actor: "user",
+    input_modality: "text",
+    content: isolated.sanitizedText,
+    structured_feedback: {
+      minimalGrammarCorrection: feedback.minimalGrammarCorrection,
+      seniorGlobalRewrite: feedback.seniorGlobalRewrite,
+      keyChangesCount: feedback.keyChangesExplanation.length,
+    },
+  });
+
+  if (turnError) {
+    console.error("[async-lab/evaluate] Turn insert error:", turnError);
   }
 
   const savedErrors = await persistExtractedErrorsToVault({

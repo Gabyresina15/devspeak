@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/admin";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { SimulatorStartSchema } from "@/lib/validations/practice";
 import {
@@ -11,9 +15,9 @@ import { getCefrBand } from "@/lib/ai/cefr-matrix";
 import { inspectAndRedactSecrets } from "@/lib/ai/guardrails";
 
 export async function POST(request: Request) {
-  if (!getSupabaseEnv().isConfigured) {
+  if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
     return NextResponse.json(
-      { error: "Supabase is not configured." },
+      { error: "Server session persistence is not configured." },
       { status: 503 }
     );
   }
@@ -109,7 +113,8 @@ export async function POST(request: Request) {
       )
     : null;
 
-  const { data: session, error: sessionError } = await supabase
+  const admin = createSupabaseAdminClient();
+  const { data: session, error: sessionError } = await admin
     .from("practice_sessions")
     .insert({
       user_id: user.id,
@@ -131,13 +136,13 @@ export async function POST(request: Request) {
   if (sessionError || !session) {
     return NextResponse.json(
       {
-        error: `Could not create practice session: ${sessionError?.message ?? "Unknown error"}`,
+        error: "Could not create practice session. Please try again.",
       },
       { status: 500 }
     );
   }
 
-  const { error: turnError } = await supabase.from("session_turns").insert({
+  const { error: turnError } = await admin.from("session_turns").insert({
     session_id: session.id,
     user_id: user.id,
     turn_index: 0,
@@ -151,7 +156,7 @@ export async function POST(request: Request) {
 
   if (turnError) {
     return NextResponse.json(
-      { error: `Could not initialize opening turn: ${turnError.message}` },
+      { error: "Could not initialize opening turn. Please try again." },
       { status: 500 }
     );
   }

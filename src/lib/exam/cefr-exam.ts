@@ -4,37 +4,30 @@ import {
   LISTENING_CLIPS,
   scoreListeningDictation,
 } from "@/lib/listening/clips";
+import {
+  EF_SET_BAND_RANGES,
+  EXAM_POLICY,
+  type ClientCefrExamBlueprint,
+  type ClientExamListeningQuestion,
+  type ClientExamReadingQuestion,
+  type ExamEligibilitySummary,
+  type ExamSkillKey,
+  type MasteryGateStatus,
+  type NonCompensatoryExamVerdict,
+  type PromotableCefrTarget,
+} from "@/lib/exam/types";
 
-export type PromotableCefrTarget = "A2" | "B1" | "B2" | "C1" | "C2";
-export type ExamSkillKey = "reading" | "listening" | "writing" | "speaking";
-
-export const EXAM_POLICY = {
-  minDistinctPracticeDays: 5,
-  minCompletedSessions: 4,
-  minAverageSessionScore: 72,
-  minVaultReviewsOrMastered: 3,
-  minListeningApprovalScore: 75,
-  maxListeningReplays: 2,
-  cooldownHoursOnFail: 48,
-  cutScores: {
-    overall: 75,
-    reading: 70,
-    listening: 65,
-    writing: 65,
-    speaking: 65,
-  },
-} as const;
-
-export const EF_SET_BAND_RANGES: Record<
-  CefrLevel,
-  { min: number; max: number; label: string }
-> = {
-  A1: { min: 21, max: 30, label: "Beginner (21–30)" },
-  A2: { min: 31, max: 40, label: "Elementary (31–40)" },
-  B1: { min: 41, max: 50, label: "Intermediate (41–50)" },
-  B2: { min: 51, max: 60, label: "Upper Intermediate (51–60)" },
-  C1: { min: 61, max: 70, label: "Advanced (61–70)" },
-  C2: { min: 71, max: 100, label: "Proficient (71–100)" },
+export {
+  EF_SET_BAND_RANGES,
+  EXAM_POLICY,
+  type ClientCefrExamBlueprint,
+  type ClientExamListeningQuestion,
+  type ClientExamReadingQuestion,
+  type ExamEligibilitySummary,
+  type ExamSkillKey,
+  type MasteryGateStatus,
+  type NonCompensatoryExamVerdict,
+  type PromotableCefrTarget,
 };
 
 export interface ExamReadingQuestion {
@@ -937,6 +930,55 @@ export const CEFR_PROMOTION_EXAMS: Record<
   },
 };
 
+/**
+ * Projects a full server exam blueprint into a client-safe payload stripped of
+ * `correctIndex` and `dictationTarget` (SEC-06).
+ */
+export function toClientExamBlueprint(
+  blueprint: CefrExamBlueprint
+): ClientCefrExamBlueprint {
+  return {
+    fromLevel: blueprint.fromLevel,
+    targetLevel: blueprint.targetLevel,
+    cefrStageName: blueprint.cefrStageName,
+    durationMinutes: blueprint.durationMinutes,
+    canDoSummary: blueprint.canDoSummary,
+    reading: {
+      items: blueprint.reading.items.map((item) => ({
+        id: item.id,
+        contextSnippet: item.contextSnippet,
+        prompt: item.prompt,
+        options: item.options,
+        canDoDescriptor: item.canDoDescriptor,
+      })),
+    },
+    listening: {
+      playbackRate: blueprint.listening.playbackRate,
+      contextLabel: blueprint.listening.contextLabel,
+      scriptLines: blueprint.listening.scriptLines,
+      questions: [
+        {
+          id: blueprint.listening.questions[0].id,
+          prompt: blueprint.listening.questions[0].prompt,
+          options: blueprint.listening.questions[0].options,
+        },
+        {
+          id: blueprint.listening.questions[1].id,
+          prompt: blueprint.listening.questions[1].prompt,
+          options: blueprint.listening.questions[1].options,
+        },
+        {
+          id: blueprint.listening.questions[2].id,
+          prompt: blueprint.listening.questions[2].prompt,
+          options: blueprint.listening.questions[2].options,
+        },
+      ],
+    },
+    writing: blueprint.writing,
+    speaking: blueprint.speaking,
+  };
+}
+
 export function getPromotionTargetForLevel(
   current: CefrLevel
 ): PromotableCefrTarget | null {
@@ -954,31 +996,6 @@ export function getPromotionTargetForLevel(
     case "C2":
       return null;
   }
-}
-
-export interface MasteryGateStatus {
-  id:
-    | "practice_days"
-    | "curriculum_units"
-    | "listening_clips"
-    | "practice_sessions"
-    | "vault_mastery";
-  label: string;
-  currentValue: string;
-  targetValue: string;
-  passed: boolean;
-  actionHref: string;
-  actionLabel: string;
-}
-
-export interface ExamEligibilitySummary {
-  canStartExam: boolean;
-  targetLevel: PromotableCefrTarget | null;
-  gatesPassedCount: number;
-  totalGatesCount: number;
-  gates: MasteryGateStatus[];
-  cooldownUntilIso: string | null;
-  cooldownActive: boolean;
 }
 
 export function evaluateExamEligibility(params: {
@@ -1189,23 +1206,6 @@ export function mapExamScoreToEfSetScale(
   // Not yet certified at targetLevel -> remains inside fromLevel band
   const ratio = Math.max(0, Math.min(1, clamped / 75));
   return Math.round(fromRange.min + ratio * (fromRange.max - fromRange.min));
-}
-
-export interface NonCompensatoryExamVerdict {
-  overallScore: number;
-  passed: boolean;
-  blockingSkills: ("reading" | "listening" | "writing" | "speaking" | "overall")[];
-  efSetEquivalent: number;
-  skillProfile: Record<
-    ExamSkillKey,
-    {
-      score: number;
-      floor: number;
-      metFloor: boolean;
-      achievedLevelLabel: CefrLevel;
-      remediationHref: string;
-    }
-  >;
 }
 
 /**

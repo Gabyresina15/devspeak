@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { OnboardingHub } from "@/components/onboarding/onboarding-hub";
+import { getPublicPlacementObjectiveItems } from "@/lib/onboarding/placement-items";
 import type { CefrLevel, DevRole } from "@/types/database";
 
 export const metadata: Metadata = {
@@ -48,6 +49,7 @@ export default async function OnboardingPage() {
       existingLevel={existingLevel}
       isRecalibration={isRecalibration}
       displayName={displayName}
+      objectiveItems={getPublicPlacementObjectiveItems()}
     />
   );
 }

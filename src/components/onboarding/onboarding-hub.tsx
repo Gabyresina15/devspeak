@@ -23,9 +23,9 @@ import {
   DEV_ROLE_OPTIONS,
 } from "@/lib/validations/domain";
 import {
-  PLACEMENT_OBJECTIVE_ITEMS,
   PLACEMENT_OPEN_PROMPTS,
-} from "@/lib/onboarding/placement-items";
+  type ClientPlacementObjectiveItem,
+} from "@/lib/onboarding/placement-types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -69,6 +69,7 @@ interface OnboardingHubProps {
   existingLevel: CefrLevel | null;
   isRecalibration: boolean;
   displayName: string;
+  objectiveItems: readonly ClientPlacementObjectiveItem[];
 }
 
 function parseOptionalScore(raw: string): number | null | "invalid" {
@@ -86,6 +87,7 @@ export function OnboardingHub({
   existingLevel,
   isRecalibration,
   displayName,
+  objectiveItems,
 }: OnboardingHubProps) {
   const router = useRouter();
 
@@ -111,8 +113,7 @@ export function OnboardingHub({
   const [efError, setEfError] = React.useState<string | null>(null);
 
   // Internal adaptive placement test state (10 objective + 2 open = 12 steps)
-  const totalSteps =
-    PLACEMENT_OBJECTIVE_ITEMS.length + PLACEMENT_OPEN_PROMPTS.length;
+  const totalSteps = objectiveItems.length + PLACEMENT_OPEN_PROMPTS.length;
   const [currentStep, setCurrentStep] = React.useState<number>(0);
   const [objectiveSelections, setObjectiveSelections] = React.useState<
     Record<string, number>
@@ -183,7 +184,7 @@ export function OnboardingHub({
   async function handlePlacementSubmit() {
     setPlacementError(null);
 
-    const missingObjective = PLACEMENT_OBJECTIVE_ITEMS.find(
+    const missingObjective = objectiveItems.find(
       (item) => objectiveSelections[item.id] === undefined
     );
     if (missingObjective) {
@@ -214,7 +215,7 @@ export function OnboardingHub({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           devRole,
-          objectiveAnswers: PLACEMENT_OBJECTIVE_ITEMS.map((item) => ({
+          objectiveAnswers: objectiveItems.map((item) => ({
             itemId: item.id,
             selectedOptionIndex: objectiveSelections[item.id] ?? 0,
           })),
@@ -251,13 +252,13 @@ export function OnboardingHub({
   }
 
   const currentObjectiveItem =
-    currentStep < PLACEMENT_OBJECTIVE_ITEMS.length
-      ? PLACEMENT_OBJECTIVE_ITEMS[currentStep]
+    currentStep < objectiveItems.length
+      ? objectiveItems[currentStep]
       : undefined;
 
   const currentOpenPrompt =
-    currentStep >= PLACEMENT_OBJECTIVE_ITEMS.length
-      ? PLACEMENT_OPEN_PROMPTS[currentStep - PLACEMENT_OBJECTIVE_ITEMS.length]
+    currentStep >= objectiveItems.length
+      ? PLACEMENT_OPEN_PROMPTS[currentStep - objectiveItems.length]
       : undefined;
 
   const progressPercentage = Math.round(((currentStep + 1) / totalSteps) * 100);

@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/admin";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import {
   CEFR_PROMOTION_EXAMS,
@@ -8,7 +12,6 @@ import {
   getPromotionTargetForLevel,
   scoreExamListeningSection,
   scoreExamReadingSection,
-  type PromotableCefrTarget,
 } from "@/lib/exam/cefr-exam";
 import { loadUserExamContext } from "@/lib/exam/eligibility-server";
 import {
@@ -58,49 +61,10 @@ function countWords(text: string): number {
     .filter((w) => w.length > 0).length;
 }
 
-function buildFallbackProductiveEval(params: {
-  writingText: string;
-  speakingText: string;
-  minWritingWords: number;
-  minSpeakingWords: number;
-  targetLevel: PromotableCefrTarget;
-}): LlmCefrExamProductiveEval {
-  const wWords = countWords(params.writingText);
-  const sWords = countWords(params.speakingText);
-  const writingScore = clampScore(
-    Math.min(72, Math.round((wWords / Math.max(1, params.minWritingWords)) * 68))
-  );
-  const speakingScore = clampScore(
-    Math.min(
-      72,
-      Math.round((sWords / Math.max(1, params.minSpeakingWords)) * 68)
-    )
-  );
-
-  return {
-    writingScore,
-    writingTaskAchievement: writingScore,
-    writingGrammarAccuracy: writingScore,
-    writingLexicalRange: writingScore,
-    writingCoherence: writingScore,
-    writingFeedback:
-      "AI evaluator was temporarily unavailable; conservative heuristic score applied.",
-    speakingScore,
-    speakingFluency: speakingScore,
-    speakingGrammar: speakingScore,
-    speakingNaturalness: speakingScore,
-    speakingTaskFulfillment: speakingScore,
-    speakingFeedback:
-      "AI evaluator was temporarily unavailable; conservative heuristic score applied.",
-    overallDiagnosticSummary: `Captured both productive responses for ${params.targetLevel} promotion under temporary offline evaluation mode.`,
-    extractedErrors: [],
-  };
-}
-
 export async function POST(request: Request) {
-  if (!getSupabaseEnv().isConfigured) {
+  if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
     return NextResponse.json(
-      { error: "Supabase is not configured." },
+      { error: "Server evaluation persistence is not configured." },
       { status: 503 }
     );
   }
@@ -211,95 +175,94 @@ export async function POST(request: Request) {
   );
 
   const providerStatus = checkAiProviderStatus();
+  if (!providerStatus.configured) {
+    return NextResponse.json(
+      {
+        error:
+          "AI exam evaluator is currently unavailable. Your exam answers remain intact — please retry later.",
+        retryable: true,
+      },
+      { status: 503 }
+    );
+  }
+
+  const quota = await consumeUserDailyAiQuota(supabase, {
+    tokensDelta: 1200,
+  });
+
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        error:
+          "AI quota or burst limit reached. Your exam answers remain in the form—please retry in a minute.",
+      },
+      { status: 429 }
+    );
+  }
+
   let productiveEval: LlmCefrExamProductiveEval;
-  let fallbackNotice: string | null = null;
+  const fallbackNotice: string | null = null;
 
-  if (providerStatus.configured) {
-    const quota = await consumeUserDailyAiQuota(supabase, {
-      tokensDelta: 1200,
+  try {
+    const model = getLanguageModel("smart");
+    const system = [
+      IMMUTABLE_SECURITY_GUARDRAIL,
+      `ROLE: Strict CEFR Psychometric Examiner aligned with the Council of Europe CEFR Companion Volume (2020) and EF SET 4-skill analytic rubrics.`,
+      `CANDIDATE TRANSITION: Promoting from CEFR ${profile.cefr_level} to target CEFR ${expectedTarget} (${blueprint.cefrStageName}).`,
+      `GRADING RIGOR (NON-NEGOTIABLE):`,
+      `- Score Writing (0-100) and Speaking (0-100) strictly against genuine CEFR ${expectedTarget} standards. Do NOT inflate scores out of politeness.`,
+      `- A score >= 75 means the candidate clearly demonstrates ${expectedTarget} proficiency independently. A score < 65 means they remain at ${profile.cefr_level} and should NOT be promoted yet.`,
+      `- Penalize Spanish crutches/Spanglish heavily (below 60 for B1+, below 65 for A2 if pervasive).`,
+      `- Penalize under-length answers (Writing min ${blueprint.writing.minWords} words; Speaking min ${blueprint.speaking.minWords} words).`,
+      `- Extract up to 5 real linguistic errors into "extractedErrors" using canonical snake_case patternKey identifiers so any weak patterns feed the learner's Error Vault.`,
+    ].join("\n");
+
+    const prompt = [
+      `SECTION 3 — TIMED WRITING PROMPT (${blueprint.writing.scenarioTitle}):`,
+      blueprint.writing.prompt,
+      `Rubric focus: ${blueprint.writing.rubricFocus}`,
+      `Writing word count: ${countWords(isolatedWriting.sanitizedText)} (min ${blueprint.writing.minWords})`,
+      isolatedWriting.wrappedSample,
+      ``,
+      `SECTION 4 — TIMED SPEAKING PROMPT (${blueprint.speaking.scenarioTitle}):`,
+      blueprint.speaking.prompt,
+      `Rubric focus: ${blueprint.speaking.rubricFocus}`,
+      `Speaking telemetry: ${spokenMetrics.wordCount} words (min ${blueprint.speaking.minWords}), modality=${input.speakingModality}, fillers=${spokenMetrics.totalFillerCount}`,
+      isolatedSpeaking.wrappedSample,
+    ].join("\n\n");
+
+    const rawEval = await generateStrictStructuredObject({
+      model,
+      schema: LlmCefrExamProductiveEvalSchema,
+      schemaName: "CefrPromotionExamRubric",
+      system,
+      prompt,
+      temperature: 0.15,
     });
 
-    if (!quota.allowed) {
-      return NextResponse.json(
-        {
-          error: `AI quota or burst limit reached. Your exam answers remain in the form—please retry in a minute.`,
-        },
-        { status: 429 }
-      );
-    }
-
-    try {
-      const model = getLanguageModel("smart");
-      const system = [
-        IMMUTABLE_SECURITY_GUARDRAIL,
-        `ROLE: Strict CEFR Psychometric Examiner aligned with the Council of Europe CEFR Companion Volume (2020) and EF SET 4-skill analytic rubrics.`,
-        `CANDIDATE TRANSITION: Promoting from CEFR ${profile.cefr_level} to target CEFR ${expectedTarget} (${blueprint.cefrStageName}).`,
-        `GRADING RIGOR (NON-NEGOTIABLE):`,
-        `- Score Writing (0-100) and Speaking (0-100) strictly against genuine CEFR ${expectedTarget} standards. Do NOT inflate scores out of politeness.`,
-        `- A score >= 75 means the candidate clearly demonstrates ${expectedTarget} proficiency independently. A score < 65 means they remain at ${profile.cefr_level} and should NOT be promoted yet.`,
-        `- Penalize Spanish crutches/Spanglish heavily (below 60 for B1+, below 65 for A2 if pervasive).`,
-        `- Penalize under-length answers (Writing min ${blueprint.writing.minWords} words; Speaking min ${blueprint.speaking.minWords} words).`,
-        `- Extract up to 5 real linguistic errors into "extractedErrors" using canonical snake_case patternKey identifiers so any weak patterns feed the learner's Error Vault.`,
-      ].join("\n");
-
-      const prompt = [
-        `SECTION 3 — TIMED WRITING PROMPT (${blueprint.writing.scenarioTitle}):`,
-        blueprint.writing.prompt,
-        `Rubric focus: ${blueprint.writing.rubricFocus}`,
-        `Writing word count: ${countWords(isolatedWriting.sanitizedText)} (min ${blueprint.writing.minWords})`,
-        isolatedWriting.wrappedSample,
-        ``,
-        `SECTION 4 — TIMED SPEAKING PROMPT (${blueprint.speaking.scenarioTitle}):`,
-        blueprint.speaking.prompt,
-        `Rubric focus: ${blueprint.speaking.rubricFocus}`,
-        `Speaking telemetry: ${spokenMetrics.wordCount} words (min ${blueprint.speaking.minWords}), modality=${input.speakingModality}, fillers=${spokenMetrics.totalFillerCount}`,
-        isolatedSpeaking.wrappedSample,
-      ].join("\n\n");
-
-      const rawEval = await generateStrictStructuredObject({
-        model,
-        schema: LlmCefrExamProductiveEvalSchema,
-        schemaName: "CefrPromotionExamRubric",
-        system,
-        prompt,
-        temperature: 0.15,
-      });
-
-      productiveEval = {
-        ...rawEval,
-        writingScore: clampScore(rawEval.writingScore),
-        writingTaskAchievement: clampScore(rawEval.writingTaskAchievement),
-        writingGrammarAccuracy: clampScore(rawEval.writingGrammarAccuracy),
-        writingLexicalRange: clampScore(rawEval.writingLexicalRange),
-        writingCoherence: clampScore(rawEval.writingCoherence),
-        speakingScore: clampScore(rawEval.speakingScore),
-        speakingFluency: clampScore(rawEval.speakingFluency),
-        speakingGrammar: clampScore(rawEval.speakingGrammar),
-        speakingNaturalness: clampScore(rawEval.speakingNaturalness),
-        speakingTaskFulfillment: clampScore(rawEval.speakingTaskFulfillment),
-      };
-    } catch (err) {
-      fallbackNotice =
-        err instanceof Error
-          ? `Smart rubric evaluator error (${err.message}). Applied conservative offline rubric.`
-          : "Applied conservative offline rubric.";
-      productiveEval = buildFallbackProductiveEval({
-        writingText: isolatedWriting.sanitizedText,
-        speakingText: isolatedSpeaking.sanitizedText,
-        minWritingWords: blueprint.writing.minWords,
-        minSpeakingWords: blueprint.speaking.minWords,
-        targetLevel: expectedTarget,
-      });
-    }
-  } else {
-    fallbackNotice = "AI provider unconfigured; applied conservative offline rubric.";
-    productiveEval = buildFallbackProductiveEval({
-      writingText: isolatedWriting.sanitizedText,
-      speakingText: isolatedSpeaking.sanitizedText,
-      minWritingWords: blueprint.writing.minWords,
-      minSpeakingWords: blueprint.speaking.minWords,
-      targetLevel: expectedTarget,
-    });
+    productiveEval = {
+      ...rawEval,
+      writingScore: clampScore(rawEval.writingScore),
+      writingTaskAchievement: clampScore(rawEval.writingTaskAchievement),
+      writingGrammarAccuracy: clampScore(rawEval.writingGrammarAccuracy),
+      writingLexicalRange: clampScore(rawEval.writingLexicalRange),
+      writingCoherence: clampScore(rawEval.writingCoherence),
+      speakingScore: clampScore(rawEval.speakingScore),
+      speakingFluency: clampScore(rawEval.speakingFluency),
+      speakingGrammar: clampScore(rawEval.speakingGrammar),
+      speakingNaturalness: clampScore(rawEval.speakingNaturalness),
+      speakingTaskFulfillment: clampScore(rawEval.speakingTaskFulfillment),
+    };
+  } catch (err) {
+    console.error("[exam/submit] AI evaluation failed:", err);
+    return NextResponse.json(
+      {
+        error:
+          "AI exam evaluation failed temporarily. No scores were recorded and your answers remain intact — please retry in a moment.",
+        retryable: true,
+      },
+      { status: 503 }
+    );
   }
 
   const verdict = evaluateNonCompensatoryExamResult({
@@ -343,9 +306,11 @@ export async function POST(request: Request) {
     overallDiagnosticSummary: productiveEval.overallDiagnosticSummary,
   };
 
-  const { data: rpcRows, error: rpcError } = await supabase.rpc(
-    "record_cefr_exam_attempt",
+  const admin = createSupabaseAdminClient();
+  const { data: rpcRows, error: rpcError } = await admin.rpc(
+    "record_cefr_exam_attempt_server",
     {
+      p_user_id: user.id,
       p_target_level: expectedTarget,
       p_reading_score: readingRes.score,
       p_listening_score: listeningRes.score,

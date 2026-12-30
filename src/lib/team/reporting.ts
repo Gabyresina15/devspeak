@@ -9,6 +9,10 @@ export const TeamMemberReportSchema = z.object({
   devRole: z.string(),
   initialCefr: z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]).nullable(),
   currentCefr: z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]).nullable(),
+  cefrLevelSource: z
+    .enum(["placement_test", "verified_exam", "self_reported_ef_set"])
+    .optional()
+    .default("placement_test"),
   currentStreak: z.number(),
   longestStreak: z.number(),
   weeklyXp: z.number(),
@@ -99,6 +103,7 @@ export function generateTeamReportCsv(report: TeamReportPayload): string {
     "Listening Calls (/6)",
     "CEFR Exams Passed",
     "Last Active Date",
+    "Level Verification",
   ];
 
   const rows = report.members.map((m) => {
@@ -120,6 +125,11 @@ export function generateTeamReportCsv(report: TeamReportPayload): string {
       m.listeningCallsPassed,
       m.examsPassed,
       m.lastPracticeDate ?? "never",
+      m.cefrLevelSource === "verified_exam"
+        ? "Verified Exam"
+        : m.cefrLevelSource === "self_reported_ef_set"
+          ? "Self-reported (EF SET)"
+          : "Internal Placement",
     ].map(sanitizeCsvCell);
   });
 

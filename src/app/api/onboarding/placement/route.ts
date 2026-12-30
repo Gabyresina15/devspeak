@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/admin";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { InternalPlacementSubmissionSchema } from "@/lib/validations/onboarding";
 import {
@@ -50,11 +54,10 @@ function buildDeterministicFallbackEvaluation(
 }
 
 export async function POST(request: Request) {
-  if (!getSupabaseEnv().isConfigured) {
+  if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
     return NextResponse.json(
       {
-        error:
-          "Supabase environment variables are not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local.",
+        error: "Server calibration persistence is not configured.",
       },
       { status: 503 }
     );
@@ -98,8 +101,10 @@ export async function POST(request: Request) {
 
   const input = parsed.data;
 
+  const admin = createSupabaseAdminClient();
+
   // Ensure profile exists before referencing foreign keys in quota/assessments
-  const { error: ensureProfileError } = await supabase
+  const { error: ensureProfileError } = await admin
     .from("profiles")
     .upsert({ id: user.id, dev_role: input.devRole }, { onConflict: "id" });
 
@@ -205,12 +210,13 @@ export async function POST(request: Request) {
     objectiveSummary.percentage * 0.55 + evaluation.writingScore * 0.45
   );
 
-  // Persist final CEFR profile & scaffolding defaults
-  const { error: updateProfileError } = await supabase
+  // Persist final CEFR profile & scaffolding defaults via server-only admin client
+  const { error: updateProfileError } = await admin
     .from("profiles")
     .update({
       dev_role: input.devRole,
       cefr_level: finalLevel,
+      cefr_level_source: "placement_test",
       spanish_support_enabled: levelMeta.spanishScaffoldingDefault,
       tts_speed: levelMeta.defaultTtsSpeed,
       onboarding_completed: true,
@@ -250,7 +256,7 @@ export async function POST(request: Request) {
     }
   }
 
-  const { data: assessment, error: insertAssessmentError } = await supabase
+  const { data: assessment, error: insertAssessmentError } = await admin
     .from("cefr_assessments")
     .insert({
       user_id: user.id,

@@ -19,12 +19,14 @@ import {
 import type { CefrLevel } from "@/types/database";
 import {
   CONNECTED_SPEECH_DRILLS,
-  LISTENING_CLIPS,
   scoreConnectedSpeechDecode,
   scoreListeningDictation,
-  type DictationScoreResult,
-  type ListeningClip,
-} from "@/lib/listening/clips";
+} from "@/lib/listening/connected-speech";
+import type {
+  ClientListeningClip,
+  DictationScoreResult,
+  ListeningComprehensionGradeResult,
+} from "@/lib/listening/types";
 import type { EngagementRewardSummary } from "@/lib/engagement/service";
 import {
   browserSpeechProvider,
@@ -47,6 +49,7 @@ interface ListeningWorkspaceProps {
   cefrLevel: CefrLevel;
   spanishSupport: boolean;
   ttsSpeed: number;
+  clips: readonly ClientListeningClip[];
   initialCompletions: CompletedClipRecord[];
 }
 
@@ -56,6 +59,7 @@ export function ListeningWorkspace({
   cefrLevel,
   spanishSupport,
   ttsSpeed,
+  clips,
   initialCompletions,
 }: ListeningWorkspaceProps) {
   const router = useRouter();
@@ -93,6 +97,10 @@ export function ListeningWorkspace({
   >({});
   const [comprehensionSubmitted, setComprehensionSubmitted] =
     React.useState<boolean>(false);
+  const [comprehensionGrades, setComprehensionGrades] = React.useState<
+    Record<string, ListeningComprehensionGradeResult>
+  >({});
+  const [saveError, setSaveError] = React.useState<string | null>(null);
   const [dictationInput, setDictationInput] = React.useState<string>("");
   const [dictationResult, setDictationResult] =
     React.useState<DictationScoreResult | null>(null);
@@ -112,9 +120,9 @@ export function ListeningWorkspace({
     };
   }, []);
 
-  const activeClip: ListeningClip | null = React.useMemo(
-    () => LISTENING_CLIPS.find((c) => c.id === activeClipId) ?? null,
-    [activeClipId]
+  const activeClip: ClientListeningClip | null = React.useMemo(
+    () => clips.find((c) => c.id === activeClipId) ?? null,
+    [activeClipId, clips]
   );
 
   function stopAudio() {
@@ -123,7 +131,7 @@ export function ListeningWorkspace({
     setPlayingLineIdx(null);
   }
 
-  function openClip(clip: ListeningClip) {
+  function openClip(clip: ClientListeningClip) {
     stopAudio();
     setActiveClipId(clip.id);
     setPlaybackSpeed(
@@ -134,13 +142,15 @@ export function ListeningWorkspace({
     setHasListenedOnce(false);
     setSelectedAnswers({});
     setComprehensionSubmitted(false);
+    setComprehensionGrades({});
+    setSaveError(null);
     setDictationInput("");
     setDictationResult(null);
     setTranscriptUnlocked(false);
     setLatestReward(null);
   }
 
-  async function playFullCall(clip: ListeningClip) {
+  async function playFullCall(clip: ClientListeningClip) {
     if (playingLineIdx !== null) {
       stopAudio();
       return;
@@ -165,28 +175,8 @@ export function ListeningWorkspace({
     }
   }
 
-  async function handleUnlockAndSave(clip: ListeningClip) {
-    setComprehensionSubmitted(true);
-    const dictScore =
-      dictationResult ??
-      scoreListeningDictation(clip.dictation.targetSentence, dictationInput);
-    if (!dictationResult && dictationInput.trim().length > 0) {
-      setDictationResult(dictScore);
-    }
-
-    let compCorrect = 0;
-    for (const q of clip.comprehension) {
-      if (selectedAnswers[q.id] === q.correctIndex) {
-        compCorrect += 1;
-      }
-    }
-    const compPct = Math.round((compCorrect / clip.comprehension.length) * 100);
-    const combinedScore = Math.round(
-      compPct * 0.6 +
-        (dictationInput.trim().length > 0 ? dictScore.accuracyPercent : 50) * 0.4
-    );
-
-    setTranscriptUnlocked(true);
+  async function handleUnlockAndSave(clip: ClientListeningClip) {
+    setSaveError(null);
     setSavingProgress(true);
     try {
       const response = await fetch("/api/listening/complete", {
@@ -194,25 +184,49 @@ export function ListeningWorkspace({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           clipId: clip.id,
-          combinedScore,
+          answers: selectedAnswers,
+          dictationText: dictationInput,
         }),
       });
-      if (response.ok) {
-        const payload = (await response.json()) as {
-          reward?: EngagementRewardSummary;
-        };
-        setCompletedMap((prev) => ({
-          ...prev,
-          [clip.id]: {
-            clipId: clip.id,
-            bestScore: Math.max(prev[clip.id]?.bestScore ?? 0, combinedScore),
-          },
-        }));
-        if (payload.reward) {
-          setLatestReward(payload.reward);
-        }
-        router.refresh();
+      const payload = (await response.json()) as {
+        error?: string;
+        combinedScore?: number;
+        comprehensionResults?: ListeningComprehensionGradeResult[];
+        dictationResult?: DictationScoreResult;
+        reward?: EngagementRewardSummary;
+      };
+      if (!response.ok || typeof payload.combinedScore !== "number") {
+        setSaveError(
+          payload.error ?? "Could not grade listening submission. Please retry."
+        );
+        return;
       }
+
+      const gradesMap: Record<string, ListeningComprehensionGradeResult> = {};
+      for (const item of payload.comprehensionResults ?? []) {
+        gradesMap[item.questionId] = item;
+      }
+      setComprehensionGrades(gradesMap);
+      if (payload.dictationResult) {
+        setDictationResult(payload.dictationResult);
+      }
+      setComprehensionSubmitted(true);
+      setTranscriptUnlocked(true);
+
+      const gradedScore = payload.combinedScore;
+      setCompletedMap((prev) => ({
+        ...prev,
+        [clip.id]: {
+          clipId: clip.id,
+          bestScore: Math.max(prev[clip.id]?.bestScore ?? 0, gradedScore),
+        },
+      }));
+      if (payload.reward) {
+        setLatestReward(payload.reward);
+      }
+      router.refresh();
+    } catch {
+      setSaveError("Network error while grading listening submission. Please retry.");
     } finally {
       setSavingProgress(false);
     }
@@ -377,7 +391,10 @@ export function ListeningWorkspace({
                   <div className="space-y-1.5">
                     {q.options.map((opt, idx) => {
                       const isPicked = picked === idx;
-                      const isCorrect = idx === q.correctIndex;
+                      const serverGrade = comprehensionGrades[q.id];
+                      const isCorrect =
+                        serverGrade !== undefined &&
+                        idx === serverGrade.correctIndex;
                       return (
                         <button
                           key={idx}
@@ -408,9 +425,11 @@ export function ListeningWorkspace({
                       );
                     })}
                   </div>
-                  {comprehensionSubmitted && (
+                  {comprehensionSubmitted && comprehensionGrades[q.id] && (
                     <p className="text-xs text-muted-foreground">
-                      {useSpanish ? q.explanationEs : q.explanationEn}
+                      {useSpanish
+                        ? comprehensionGrades[q.id]!.explanationEs
+                        : comprehensionGrades[q.id]!.explanationEn}
                     </p>
                   )}
                 </div>
@@ -598,10 +617,16 @@ export function ListeningWorkspace({
   // VIEW B: LISTENING LAB CATALOG (A1 -> C1)
   // ==========================================================================
   const doneCount = Object.keys(completedMap).length;
-  const pct = Math.round((doneCount / LISTENING_CLIPS.length) * 100);
+  const pct =
+    clips.length > 0 ? Math.round((doneCount / clips.length) * 100) : 0;
 
   return (
     <div className="space-y-8">
+      {saveError && (
+        <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-xs text-red-200">
+          {saveError}
+        </div>
+      )}
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border/45 pb-5">
         <div className="space-y-1">
           <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-primary">
@@ -622,7 +647,7 @@ export function ListeningWorkspace({
           <div className="mb-1.5 flex items-center justify-between font-mono text-xs tabular-nums">
             <span className="text-muted-foreground">Calls Completed</span>
             <span className="font-semibold text-foreground">
-              {doneCount}/{LISTENING_CLIPS.length}
+              {doneCount}/{clips.length}
             </span>
           </div>
           <Progress value={pct} className="h-1.5" />
@@ -633,8 +658,8 @@ export function ListeningWorkspace({
         <TabsList className="grid w-full max-w-md grid-cols-2">
           <TabsTrigger value="calls" className="text-xs">
             {useSpanish
-              ? `Llamadas reales (${LISTENING_CLIPS.length})`
-              : `Engineering Calls (${LISTENING_CLIPS.length})`}
+              ? `Llamadas reales (${clips.length})`
+              : `Engineering Calls (${clips.length})`}
           </TabsTrigger>
           <TabsTrigger value="connected_speech" className="text-xs">
             {useSpanish
@@ -645,7 +670,7 @@ export function ListeningWorkspace({
 
         <TabsContent value="calls" className="mt-5">
       <div className="divide-y divide-border/45 rounded-xl border border-border/60 bg-card/35">
-        {LISTENING_CLIPS.map((clip) => {
+        {clips.map((clip) => {
           const rec = completedMap[clip.id];
           return (
             <div

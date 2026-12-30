@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/admin";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { SimulatorTurnSchema } from "@/lib/validations/practice";
 import {
@@ -19,9 +23,9 @@ import { getNextCefrTarget } from "@/lib/dashboard/progression";
 import { recordEngagementEvent } from "@/lib/engagement/service";
 
 export async function POST(request: Request) {
-  if (!getSupabaseEnv().isConfigured) {
+  if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
     return NextResponse.json(
-      { error: "Supabase is not configured." },
+      { error: "Server session persistence is not configured." },
       { status: 503 }
     );
   }
@@ -313,7 +317,8 @@ INSTRUCTIONS:
       ? "Active Retrieval Achieved (100% English without Tier 3 model peek)"
       : null;
 
-  const { error: insertTurnsError } = await supabase
+  const admin = createSupabaseAdminClient();
+  const { error: insertTurnsError } = await admin
     .from("session_turns")
     .insert([
       {
@@ -345,9 +350,14 @@ INSTRUCTIONS:
     ]);
 
   if (insertTurnsError) {
+    const isDuplicateTurn = insertTurnsError.code === "23505";
     return NextResponse.json(
-      { error: `Could not persist turns: ${insertTurnsError.message}` },
-      { status: 500 }
+      {
+        error: isDuplicateTurn
+          ? "Another turn was already submitted for this session. Refresh and try again."
+          : "Could not save your simulation turn. Please retry.",
+      },
+      { status: isDuplicateTurn ? 409 : 500 }
     );
   }
 

@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/admin";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { SimulatorCompleteSchema } from "@/lib/validations/practice";
 import {
@@ -22,9 +26,9 @@ function clampPercent(val: number): number {
 }
 
 export async function POST(request: Request) {
-  if (!getSupabaseEnv().isConfigured) {
+  if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
     return NextResponse.json(
-      { error: "Supabase is not configured." },
+      { error: "Server session persistence is not configured." },
       { status: 503 }
     );
   }
@@ -86,6 +90,13 @@ export async function POST(request: Request) {
     );
   }
 
+  if (session.status !== "active") {
+    return NextResponse.json(
+      { error: "This simulation session is already completed." },
+      { status: 409 }
+    );
+  }
+
   const turns = turnsRes.data ?? [];
   const learnerTurns = turns.filter((t) => t.actor === "user");
 
@@ -105,114 +116,84 @@ export async function POST(request: Request) {
   const spanishSupport = profileRes.data?.spanish_support_enabled ?? false;
 
   const providerStatus = checkAiProviderStatus();
+  if (!providerStatus.configured) {
+    return NextResponse.json(
+      {
+        error:
+          "AI evaluation service is currently unavailable. Your session stays active — please retry in a moment.",
+        retryable: true,
+      },
+      { status: 503 }
+    );
+  }
+
+  const quota = await consumeUserDailyAiQuota(supabase, {
+    tokensDelta: 900,
+  });
+
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        error: `Daily AI quota reached (${quota.dailyLimit}/day). Try completing the report tomorrow.`,
+      },
+      { status: 429 }
+    );
+  }
+
   let report: LlmSessionReport;
-  let fallbackNotice: string | null = null;
+  const fallbackNotice: string | null = null;
 
-  if (providerStatus.configured) {
-    const quota = await consumeUserDailyAiQuota(supabase, {
-      tokensDelta: 900,
-    });
-
-    if (!quota.allowed) {
-      return NextResponse.json(
-        {
-          error: `Daily AI quota reached (${quota.dailyLimit}/day). Try completing the report tomorrow.`,
-        },
-        { status: 429 }
-      );
-    }
-
-    try {
-      const model = getLanguageModel("smart");
-      const system = buildAdaptiveSystemPrompt({
-        level: activeLevel,
-        devRole: activeRole,
-        immutableGuardrail: IMMUTABLE_SECURITY_GUARDRAIL,
-        spanishSupportOverride: spanishSupport,
-        taskInstructions: `
+  try {
+    const model = getLanguageModel("smart");
+    const system = buildAdaptiveSystemPrompt({
+      level: activeLevel,
+      devRole: activeRole,
+      immutableGuardrail: IMMUTABLE_SECURITY_GUARDRAIL,
+      spanishSupportOverride: spanishSupport,
+      taskInstructions: `
 TASK: Generate a comprehensive End-of-Session Engineering Communication Report for "${session.scenario_title}" (${session.module}).
 Score Clarity, Grammar, Naturalness, and Vocabulary (0-100) calibrated rigorously to CEFR ${activeLevel} expectations.
 Highlight strong technical vocabulary used, provide 2-4 concrete actionable improvements with before/after examples from the learner's turns, and extract any unlogged error patterns.`,
-      });
+    });
 
-      const transcript = turns
-        .map((t) => {
-          if (t.actor === "user") {
-            return isolateUserLinguisticSample(
-              t.content,
-              `learner_turn_${t.turn_index}`
-            ).wrappedSample;
-          }
-          return `[Interlocutor Turn ${t.turn_index}]: ${t.content}`;
-        })
-        .join("\n\n");
+    const transcript = turns
+      .map((t) => {
+        if (t.actor === "user") {
+          return isolateUserLinguisticSample(
+            t.content,
+            `learner_turn_${t.turn_index}`
+          ).wrappedSample;
+        }
+        return `[Interlocutor Turn ${t.turn_index}]: ${t.content}`;
+      })
+      .join("\n\n");
 
-      const rawReport = await generateStrictStructuredObject({
-        model,
-        schema: LlmSessionReportSchema,
-        schemaName: "SimulatorSessionReport",
-        system,
-        prompt: `Evaluate the learner's turns across this roleplay transcript:\n\n${transcript}`,
-        temperature: 0.25,
-      });
+    const rawReport = await generateStrictStructuredObject({
+      model,
+      schema: LlmSessionReportSchema,
+      schemaName: "SimulatorSessionReport",
+      system,
+      prompt: `Evaluate the learner's turns across this roleplay transcript:\n\n${transcript}`,
+      temperature: 0.25,
+    });
 
-      report = {
-        ...rawReport,
-        clarityScore: clampPercent(rawReport.clarityScore),
-        grammarScore: clampPercent(rawReport.grammarScore),
-        naturalnessScore: clampPercent(rawReport.naturalnessScore),
-        vocabularyScore: clampPercent(rawReport.vocabularyScore),
-      };
-    } catch (err) {
-      fallbackNotice =
-        err instanceof Error
-          ? `Smart report model encountered an issue (${err.message}). Generated deterministic session summary.`
-          : "Generated deterministic session summary.";
-      report = {
-        clarityScore: 76,
-        grammarScore: 74,
-        naturalnessScore: 72,
-        vocabularyScore: 75,
-        executiveSummary:
-          spanishSupport || activeLevel === "A1" || activeLevel === "A2"
-            ? `Completaste ${learnerTurns.length} turnos en "${session.scenario_title}". Tus respuestas quedaron guardadas en tu historial.`
-            : `Completed ${learnerTurns.length} interactive turns in "${session.scenario_title}". Verify AI provider connectivity for full granular scoring.`,
-        vocabularyUsedHighlights: ["status update", "technical context"],
-        actionableImprovements: [
-          {
-            area: "Concise Engineering Framing",
-            beforeExample: learnerTurns[0]?.content.slice(0, 120) ?? "Initial turn",
-            afterExample:
-              "Lead with the current status/impact first, then add implementation details.",
-            whyItMatters:
-              "Global engineering leads scan for blockers and user impact in the first sentence.",
-          },
-        ],
-        cefrProgressNote: `Continue practicing ${session.module} scenarios and clearing your daily active SRS queue.`,
-        extractedErrors: [],
-      };
-    }
-  } else {
-    fallbackNotice = `AI key (${providerStatus.missingEnvVar ?? "META_API_KEY"}) is unconfigured. Saved session using deterministic baseline metrics.`;
     report = {
-      clarityScore: 75,
-      grammarScore: 75,
-      naturalnessScore: 73,
-      vocabularyScore: 74,
-      executiveSummary: `Session completed (${learnerTurns.length} turns). Configure META_API_KEY in .env.local to enable muse-spark-1.3 report evaluation.`,
-      vocabularyUsedHighlights: ["engineering roleplay"],
-      actionableImprovements: [
-        {
-          area: "AI Evaluation Setup",
-          beforeExample: "Local preview run",
-          afterExample: "Configure META_API_KEY in .env.local",
-          whyItMatters:
-            "Unlocks deep lexical, hedging, and false-friend diagnostics.",
-        },
-      ],
-      cefrProgressNote: `Calibrated for ${activeLevel}.`,
-      extractedErrors: [],
+      ...rawReport,
+      clarityScore: clampPercent(rawReport.clarityScore),
+      grammarScore: clampPercent(rawReport.grammarScore),
+      naturalnessScore: clampPercent(rawReport.naturalnessScore),
+      vocabularyScore: clampPercent(rawReport.vocabularyScore),
     };
+  } catch (err) {
+    console.error("[simulator/complete] AI report generation failed:", err);
+    return NextResponse.json(
+      {
+        error:
+          "AI evaluation failed temporarily. No fabricated scores were saved and your session remains active — please retry.",
+        retryable: true,
+      },
+      { status: 503 }
+    );
   }
 
   const savedErrors = await persistExtractedErrorsToVault({
@@ -222,7 +203,8 @@ Highlight strong technical vocabulary used, provide 2-4 concrete actionable impr
     defaultContext: session.scenario_title,
   });
 
-  const { error: updateError } = await supabase
+  const admin = createSupabaseAdminClient();
+  const { data: updatedSession, error: updateError } = await admin
     .from("practice_sessions")
     .update({
       status: "completed",
@@ -240,12 +222,22 @@ Highlight strong technical vocabulary used, provide 2-4 concrete actionable impr
       },
     })
     .eq("id", session.id)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .eq("status", "active")
+    .select("id")
+    .maybeSingle();
 
   if (updateError) {
     return NextResponse.json(
-      { error: `Failed to save session report: ${updateError.message}` },
+      { error: "Failed to save session report. Please retry." },
       { status: 500 }
+    );
+  }
+
+  if (!updatedSession) {
+    return NextResponse.json(
+      { error: "This simulation session was already completed." },
+      { status: 409 }
     );
   }
 

@@ -7,6 +7,10 @@ export type Json =
   | Json[];
 
 export type CefrLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
+export type CefrLevelSource =
+  | "placement_test"
+  | "verified_exam"
+  | "self_reported_ef_set";
 
 export type DevRole =
   | "frontend"
@@ -64,6 +68,7 @@ export type Database = {
           display_name: string | null;
           dev_role: DevRole;
           cefr_level: CefrLevel | null;
+          cefr_level_source: CefrLevelSource;
           spanish_support_enabled: boolean;
           tts_speed: number;
           current_streak: number;
@@ -88,6 +93,7 @@ export type Database = {
           display_name?: string | null;
           dev_role?: DevRole;
           cefr_level?: CefrLevel | null;
+          cefr_level_source?: CefrLevelSource;
           spanish_support_enabled?: boolean;
           tts_speed?: number;
           current_streak?: number;
@@ -110,6 +116,7 @@ export type Database = {
           display_name?: string | null;
           dev_role?: DevRole;
           cefr_level?: CefrLevel | null;
+          cefr_level_source?: CefrLevelSource;
           spanish_support_enabled?: boolean;
           tts_speed?: number;
           current_streak?: number;
@@ -644,6 +651,37 @@ export type Database = {
           p_message: string;
         };
         Returns: string;
+      };
+      record_cefr_exam_attempt_server: {
+        Args: {
+          p_user_id: string;
+          p_target_level: CefrLevel;
+          p_reading_score: number;
+          p_listening_score: number;
+          p_writing_score: number;
+          p_speaking_score: number;
+          p_ef_set_equivalent: number;
+          p_speaking_modality: string;
+          p_diagnostic_report?: Json;
+        };
+        Returns: {
+          out_attempt_id: string;
+          out_from_level: CefrLevel;
+          out_target_level: CefrLevel;
+          out_overall_score: number;
+          out_passed: boolean;
+          out_blocking_skills: string[];
+          out_cooldown_until: string | null;
+        }[];
+      };
+      record_lesson_completion_server: {
+        Args: {
+          p_user_id: string;
+          p_unit_slug: string;
+          p_cefr_band: CefrLevel;
+          p_drill_score: number;
+        };
+        Returns: Database["public"]["Tables"]["lesson_completions"]["Row"];
       };
       record_cefr_exam_attempt: {
         Args: {

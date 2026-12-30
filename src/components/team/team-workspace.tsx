@@ -687,6 +687,16 @@ export function TeamWorkspace({
                                 </span>
                               )}
                             </div>
+                            {member.cefrLevelSource === "self_reported_ef_set" && (
+                              <p className="mt-0.5 text-[10px] text-amber-300/90">
+                                Self-reported (EF SET)
+                              </p>
+                            )}
+                            {member.cefrLevelSource === "verified_exam" && (
+                              <p className="mt-0.5 text-[10px] text-emerald-300/90">
+                                Verified 4-skill exam
+                              </p>
+                            )}
                             {member.examsPassed > 0 && (
                               <p className="mt-0.5 text-[10px] text-emerald-300">
                                 {member.examsPassed} certified exam

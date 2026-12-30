@@ -1,16 +1,19 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/admin";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { EfSetSubmissionSchema } from "@/lib/validations/onboarding";
 import { CEFR_LEVEL_META } from "@/lib/validations/domain";
 import { formatDbError } from "@/lib/api/db-error";
 
 export async function POST(request: Request) {
-  if (!getSupabaseEnv().isConfigured) {
+  if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
     return NextResponse.json(
       {
-        error:
-          "Supabase environment variables are not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local.",
+        error: "Server calibration persistence is not configured.",
       },
       { status: 503 }
     );
@@ -68,11 +71,13 @@ export async function POST(request: Request) {
         )
       : null;
 
-  const { error: profileError } = await supabase.from("profiles").upsert(
+  const admin = createSupabaseAdminClient();
+  const { error: profileError } = await admin.from("profiles").upsert(
     {
       id: user.id,
       dev_role: input.devRole,
       cefr_level: input.assignedLevel,
+      cefr_level_source: "self_reported_ef_set",
       spanish_support_enabled: levelMeta.spanishScaffoldingDefault,
       tts_speed: levelMeta.defaultTtsSpeed,
       onboarding_completed: true,
@@ -87,9 +92,9 @@ export async function POST(request: Request) {
     );
   }
 
-  const summaryFeedback = `Imported official EF SET result (${input.assignedLevel}). Calibrated DevSpeak engine to ${levelMeta.bandTitle}.`;
+  const summaryFeedback = `Imported self-reported EF SET result (${input.assignedLevel}). Calibrated DevSpeak engine to ${levelMeta.bandTitle}.`;
 
-  const { data: assessment, error: assessmentError } = await supabase
+  const { data: assessment, error: assessmentError } = await admin
     .from("cefr_assessments")
     .insert({
       user_id: user.id,
@@ -104,6 +109,7 @@ export async function POST(request: Request) {
       raw_payload: {
         certificateUrl: input.certificateUrl,
         devRoleSelected: input.devRole,
+        verificationStatus: "self_reported",
       },
     })
     .select("id, assigned_level, overall_score, created_at")

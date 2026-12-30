@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getPublicListeningClips } from "@/lib/listening/clips";
 import {
   ListeningWorkspace,
   type CompletedClipRecord,
@@ -50,6 +51,7 @@ export default async function ListeningPage() {
       cefrLevel={profile.cefr_level}
       spanishSupport={profile.spanish_support_enabled}
       ttsSpeed={Number(profile.tts_speed)}
+      clips={getPublicListeningClips()}
       initialCompletions={completedClips}
     />
   );

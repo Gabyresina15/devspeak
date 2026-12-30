@@ -1,20 +1,32 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/admin";
 import { getSupabaseEnv } from "@/lib/supabase/env";
-import { LISTENING_CLIPS } from "@/lib/listening/clips";
+import {
+  LISTENING_CLIPS,
+  gradeListeningClipSubmission,
+} from "@/lib/listening/clips";
 import { recordEngagementEvent } from "@/lib/engagement/service";
 import { formatDbError } from "@/lib/api/db-error";
 
 const CompleteListeningSchema = z.object({
   clipId: z.string().trim().min(3).max(60),
-  combinedScore: z.number().int().min(0).max(100),
+  answers: z
+    .record(z.string().max(60), z.number().int().min(0).max(2))
+    .refine((obj) => Object.keys(obj).length <= 10, {
+      message: "Too many listening answers.",
+    }),
+  dictationText: z.string().max(400).optional().default(""),
 });
 
 export async function POST(request: Request) {
-  if (!getSupabaseEnv().isConfigured) {
+  if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
     return NextResponse.json(
-      { error: "Supabase is not configured." },
+      { error: "Server persistence is not configured." },
       { status: 503 }
     );
   }
@@ -54,38 +66,27 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data: existing } = await supabase
-    .from("lesson_completions")
-    .select("drill_score, attempts_count")
-    .eq("user_id", user.id)
-    .eq("unit_slug", clip.lessonSlug)
-    .maybeSingle();
-
-  const bestScore = Math.max(
-    existing?.drill_score ?? 0,
-    parsed.data.combinedScore
+  // Server-authoritative grading for comprehension MCQs + dictation (SEC-02 & SEC-06)
+  const graded = gradeListeningClipSubmission(
+    clip,
+    parsed.data.answers,
+    parsed.data.dictationText
   );
-  const nextAttempts = (existing?.attempts_count ?? 0) + 1;
 
-  const { data: saved, error: upsertError } = await supabase
-    .from("lesson_completions")
-    .upsert(
-      {
-        user_id: user.id,
-        unit_slug: clip.lessonSlug,
-        cefr_band: clip.cefrBand,
-        drill_score: bestScore,
-        attempts_count: nextAttempts,
-        completed_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id,unit_slug" }
-    )
-    .select("*")
-    .single();
+  const admin = createSupabaseAdminClient();
+  const { data: saved, error: rpcError } = await admin.rpc(
+    "record_lesson_completion_server",
+    {
+      p_user_id: user.id,
+      p_unit_slug: clip.lessonSlug,
+      p_cefr_band: clip.cefrBand,
+      p_drill_score: graded.combinedScore,
+    }
+  );
 
-  if (upsertError) {
+  if (rpcError) {
     return NextResponse.json(
-      { error: formatDbError("Could not save listening progress", upsertError) },
+      { error: formatDbError("Could not save listening progress", rpcError) },
       { status: 500 }
     );
   }
@@ -94,11 +95,15 @@ export async function POST(request: Request) {
     supabase,
     userId: user.id,
     action: "foundation_lesson",
-    highAccuracy: parsed.data.combinedScore >= 85,
+    highAccuracy: graded.combinedScore >= 85,
   });
 
   return NextResponse.json({
     completion: saved,
+    combinedScore: graded.combinedScore,
+    comprehensionPercent: graded.comprehensionPercent,
+    comprehensionResults: graded.comprehensionResults,
+    dictationResult: graded.dictationResult,
     reward,
   });
 }

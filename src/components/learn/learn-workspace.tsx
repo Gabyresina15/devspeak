@@ -134,6 +134,16 @@ export function LearnWorkspace({
   } | null>(null);
   const [firstTryCorrectCount, setFirstTryCorrectCount] =
     React.useState<number>(0);
+  const [firstAttemptSubmissions, setFirstAttemptSubmissions] = React.useState<
+    Record<
+      string,
+      {
+        assembledTokens?: string[];
+        selectedOptionIndex?: number | null;
+        filledText?: string;
+      }
+    >
+  >({});
   const [attemptedCurrentDrill, setAttemptedCurrentDrill] =
     React.useState<boolean>(false);
 
@@ -189,6 +199,7 @@ export function LearnWorkspace({
     setDrillIdx(0);
     resetSingleDrillInputs();
     setFirstTryCorrectCount(0);
+    setFirstAttemptSubmissions({});
   }
 
   function openVaultMicroLesson(lesson: DynamicVaultMicroLesson) {
@@ -198,6 +209,7 @@ export function LearnWorkspace({
     setDrillIdx(0);
     resetSingleDrillInputs();
     setFirstTryCorrectCount(0);
+    setFirstAttemptSubmissions({});
   }
 
   async function handleSaveFormulaChunk(
@@ -233,14 +245,22 @@ export function LearnWorkspace({
         ? selectedTokenIndices.map((idx) => drill.availableTokens[idx] ?? "")
         : undefined;
 
-    const evaluation = evaluateFoundationDrill(drill, {
+    const submissionPayload = {
       assembledTokens: assembled,
       selectedOptionIndex: selectedChoice,
       filledText,
-    });
+    };
 
-    if (evaluation.passed && !attemptedCurrentDrill) {
-      setFirstTryCorrectCount((prev) => prev + 1);
+    const evaluation = evaluateFoundationDrill(drill, submissionPayload);
+
+    if (!attemptedCurrentDrill) {
+      setFirstAttemptSubmissions((prev) => ({
+        ...prev,
+        [drill.id]: submissionPayload,
+      }));
+      if (evaluation.passed) {
+        setFirstTryCorrectCount((prev) => prev + 1);
+      }
     }
     setAttemptedCurrentDrill(true);
     setDrillChecked(evaluation);
@@ -253,9 +273,6 @@ export function LearnWorkspace({
       return;
     }
 
-    const finalScore = Math.round(
-      (firstTryCorrectCount / unit.drills.length) * 100
-    );
     setStage("bridge");
     setSavingCompletion(true);
 
@@ -265,21 +282,27 @@ export function LearnWorkspace({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           unitSlug: unit.slug,
-          drillScore: finalScore,
+          drillSubmissions: firstAttemptSubmissions,
         }),
       });
       if (response.ok) {
         const payload = (await response.json()) as {
+          completion?: { drill_score: number; attempts_count: number };
+          gradedScore?: number;
           reward?: EngagementRewardSummary;
         };
+        const serverScore =
+          payload.completion?.drill_score ?? payload.gradedScore ?? 0;
         setCompletionsMap((prev) => {
           const existing = prev[unit.slug];
           return {
             ...prev,
             [unit.slug]: {
               unitSlug: unit.slug,
-              drillScore: Math.max(existing?.drillScore ?? 0, finalScore),
-              attemptsCount: (existing?.attemptsCount ?? 0) + 1,
+              drillScore: Math.max(existing?.drillScore ?? 0, serverScore),
+              attemptsCount:
+                payload.completion?.attempts_count ??
+                (existing?.attemptsCount ?? 0) + 1,
             },
           };
         });

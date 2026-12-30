@@ -21,12 +21,12 @@ import {
 } from "lucide-react";
 import type { CefrLevel } from "@/types/database";
 import {
-  CEFR_PROMOTION_EXAMS,
   EF_SET_BAND_RANGES,
   EXAM_POLICY,
+  type ClientCefrExamBlueprint,
   type ExamEligibilitySummary,
   type NonCompensatoryExamVerdict,
-} from "@/lib/exam/cefr-exam";
+} from "@/lib/exam/types";
 import type { ExamAttemptHistoryRow } from "@/lib/exam/eligibility-server";
 import type { PersistedVaultErrorSummary } from "@/lib/srs/vault-service";
 import type { SttSessionController } from "@/lib/speech/types";
@@ -43,6 +43,7 @@ import { cn } from "@/lib/utils";
 interface ExamWorkspaceProps {
   currentLevel: CefrLevel;
   eligibility: ExamEligibilitySummary;
+  blueprint: ClientCefrExamBlueprint | null;
   pastAttempts: ExamAttemptHistoryRow[];
 }
 
@@ -77,14 +78,11 @@ function countWords(text: string): number {
 export function ExamWorkspace({
   currentLevel,
   eligibility,
+  blueprint,
   pastAttempts,
 }: ExamWorkspaceProps) {
   const router = useRouter();
   const speechCaps = useBrowserSpeechCapabilities();
-
-  const blueprint = eligibility.targetLevel
-    ? CEFR_PROMOTION_EXAMS[eligibility.targetLevel]
-    : null;
 
   const [inExam, setInExam] = React.useState(false);
   const [step, setStep] = React.useState<ExamStep>("reading");

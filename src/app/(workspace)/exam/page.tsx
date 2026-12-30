@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { loadUserExamContext } from "@/lib/exam/eligibility-server";
+import { CEFR_PROMOTION_EXAMS, toClientExamBlueprint } from "@/lib/exam/cefr-exam";
 import { ExamWorkspace } from "@/components/exam/exam-workspace";
 
 export const metadata: Metadata = {
@@ -34,10 +35,15 @@ export default async function ExamPage() {
     currentLevel: profile.cefr_level,
   });
 
+  const blueprint = eligibility.targetLevel
+    ? toClientExamBlueprint(CEFR_PROMOTION_EXAMS[eligibility.targetLevel])
+    : null;
+
   return (
     <ExamWorkspace
       currentLevel={profile.cefr_level}
       eligibility={eligibility}
+      blueprint={blueprint}
       pastAttempts={attempts}
     />
   );

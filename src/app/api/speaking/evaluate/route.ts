@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/admin";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import {
   LlmSpeakingEvaluationSchema,
@@ -35,9 +39,9 @@ function clampScore(val: number): number {
 }
 
 export async function POST(request: Request) {
-  if (!getSupabaseEnv().isConfigured) {
+  if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
     return NextResponse.json(
-      { error: "Supabase is not configured." },
+      { error: "Server evaluation persistence is not configured." },
       { status: 503 }
     );
   }
@@ -99,31 +103,41 @@ export async function POST(request: Request) {
   );
 
   const providerStatus = checkAiProviderStatus();
+  if (!providerStatus.configured) {
+    return NextResponse.json(
+      {
+        error:
+          "AI speaking evaluator is currently unavailable. Your transcript remains intact — please retry shortly.",
+        retryable: true,
+      },
+      { status: 503 }
+    );
+  }
+
+  const quota = await consumeUserDailyAiQuota(supabase, {
+    tokensDelta: 800,
+  });
+
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        error: `Daily AI quota reached (${quota.dailyLimit}/day). Your transcript remains intact.`,
+      },
+      { status: 429 }
+    );
+  }
+
   let evaluation: LlmSpeakingEvaluation;
-  let fallbackNotice: string | null = null;
+  const fallbackNotice: string | null = null;
 
-  if (providerStatus.configured) {
-    const quota = await consumeUserDailyAiQuota(supabase, {
-      tokensDelta: 800,
-    });
-
-    if (!quota.allowed) {
-      return NextResponse.json(
-        {
-          error: `Daily AI quota reached (${quota.dailyLimit}/day). Your transcript remains intact.`,
-        },
-        { status: 429 }
-      );
-    }
-
-    try {
-      const model = getLanguageModel("smart");
-      const system = buildAdaptiveSystemPrompt({
-        level: profile.cefr_level,
-        devRole: profile.dev_role,
-        immutableGuardrail: IMMUTABLE_SECURITY_GUARDRAIL,
-        spanishSupportOverride: profile.spanish_support_enabled,
-        taskInstructions: `
+  try {
+    const model = getLanguageModel("smart");
+    const system = buildAdaptiveSystemPrompt({
+      level: profile.cefr_level,
+      devRole: profile.dev_role,
+      immutableGuardrail: IMMUTABLE_SECURITY_GUARDRAIL,
+      spanishSupportOverride: profile.spanish_support_enabled,
+      taskInstructions: `
 TASK: Evaluate an oral 45-60 second engineering speaking transcription for "${scenarioTitle}".
 Focus strictly on SPOKEN communication (not stiff academic prose):
 1. Structure of ideas & spoken signposting ("First...", "On the blocker side...", "To wrap up...").
@@ -131,70 +145,43 @@ Focus strictly on SPOKEN communication (not stiff academic prose):
 3. "naturalSpokenReformulation": Rewrite the learner's response so it sounds natural, confident, and idiomatic when spoken aloud in a remote engineering call.
 4. "pronunciationAndPacingTips": 2-4 practical stress, linking, or pronunciation tips for technical words in their response.
 5. Extract real mistakes (including category 'pronunciation_tip', 'phrasing', 'false_friend', 'grammar', 'vocabulary') into "extractedErrors" with canonical snake_case patternKey identifiers.`,
-      });
+    });
 
-      const rawEval = await generateStrictStructuredObject({
-        model,
-        schema: LlmSpeakingEvaluationSchema,
-        schemaName: "SpeakingDrillEvaluation",
-        system,
-        prompt: [
-          `DRILL PROMPT: ${drill?.promptEn ?? scenarioTitle}`,
-          `RECORDING METRICS: ${spokenMetrics.wordCount} words, duration=${input.durationSeconds ?? "untracked"}s, WPM=${spokenMetrics.estimatedWpm ?? "N/A"}, fillers=${spokenMetrics.totalFillerCount}`,
-          `ORAL TRANSCRIPT:`,
-          isolated.wrappedSample,
-        ].join("\n\n"),
-        temperature: 0.25,
-      });
+    const rawEval = await generateStrictStructuredObject({
+      model,
+      schema: LlmSpeakingEvaluationSchema,
+      schemaName: "SpeakingDrillEvaluation",
+      system,
+      prompt: [
+        `DRILL PROMPT: ${drill?.promptEn ?? scenarioTitle}`,
+        `RECORDING METRICS: ${spokenMetrics.wordCount} words, duration=${input.durationSeconds ?? "untracked"}s, WPM=${spokenMetrics.estimatedWpm ?? "N/A"}, fillers=${spokenMetrics.totalFillerCount}`,
+        `ORAL TRANSCRIPT:`,
+        isolated.wrappedSample,
+      ].join("\n\n"),
+      temperature: 0.25,
+    });
 
-      evaluation = {
-        ...rawEval,
-        clarityScore: clampScore(rawEval.clarityScore),
-        grammarScore: clampScore(rawEval.grammarScore),
-        naturalnessScore: clampScore(rawEval.naturalnessScore),
-        vocabularyScore: clampScore(rawEval.vocabularyScore),
-      };
-    } catch (err) {
-      fallbackNotice =
-        err instanceof Error
-          ? `AI evaluation temporary error (${err.message}). Returned deterministic speech telemetry.`
-          : "Returned deterministic speech telemetry.";
-      evaluation = {
-        clarityScore: 75,
-        grammarScore: 74,
-        naturalnessScore: 73,
-        vocabularyScore: 75,
-        ideaStructureFeedback:
-          "Transcript captured successfully. Structure your spoken updates into 3 clear signposts: Context -> Action -> Next Step.",
-        spokenGrammarFeedback: `Detected ${spokenMetrics.wordCount} spoken words and ${spokenMetrics.totalFillerCount} filler crutches.`,
-        naturalSpokenReformulation: isolated.sanitizedText,
-        pronunciationAndPacingTips: [
-          "Aim for 125–150 words per minute in remote calls with intentional 0.5s pauses instead of filler sounds.",
-          "Stress key technical nouns and contrast verbs ('rolled BACK', 'deployed to STAGING').",
-        ],
-        extractedErrors: [],
-      };
-    }
-  } else {
-    fallbackNotice = `AI key (${providerStatus.missingEnvVar ?? "META_API_KEY"}) is unconfigured. Showing deterministic filler/pacing telemetry.`;
     evaluation = {
-      clarityScore: 76,
-      grammarScore: 75,
-      naturalnessScore: 74,
-      vocabularyScore: 75,
-      ideaStructureFeedback:
-        "Configure META_API_KEY in .env.local to enable muse-spark-1.3 spoken structure & reformulation analysis.",
-      spokenGrammarFeedback: `Captured ${spokenMetrics.wordCount} words (${spokenMetrics.totalFillerCount} fillers detected).`,
-      naturalSpokenReformulation: isolated.sanitizedText,
-      pronunciationAndPacingTips: [
-        "Replace 'um/eh/este' with silent 0.5-second pauses between sentences.",
-        "Keep standup sentences under 18 words for crisp remote audio clarity.",
-      ],
-      extractedErrors: [],
+      ...rawEval,
+      clarityScore: clampScore(rawEval.clarityScore),
+      grammarScore: clampScore(rawEval.grammarScore),
+      naturalnessScore: clampScore(rawEval.naturalnessScore),
+      vocabularyScore: clampScore(rawEval.vocabularyScore),
     };
+  } catch (err) {
+    console.error("[speaking/evaluate] AI evaluation failed:", err);
+    return NextResponse.json(
+      {
+        error:
+          "AI speaking evaluation failed temporarily. No fabricated scores were saved and your transcript remains intact — please retry.",
+        retryable: true,
+      },
+      { status: 503 }
+    );
   }
 
-  const { data: session } = await supabase
+  const admin = createSupabaseAdminClient();
+  const { data: session, error: sessionError } = await admin
     .from("practice_sessions")
     .insert({
       user_id: user.id,
@@ -230,19 +217,28 @@ Focus strictly on SPOKEN communication (not stiff academic prose):
     .select("id")
     .single();
 
-  if (session) {
-    await supabase.from("session_turns").insert({
-      session_id: session.id,
-      user_id: user.id,
-      turn_index: 0,
-      actor: "user",
-      input_modality: input.inputModality,
-      content: isolated.sanitizedText,
-      structured_feedback: {
-        naturalSpokenReformulation: evaluation.naturalSpokenReformulation,
-        totalFillerCount: spokenMetrics.totalFillerCount,
-      },
-    });
+  if (sessionError || !session) {
+    return NextResponse.json(
+      { error: "Could not save your speaking evaluation. Please retry." },
+      { status: 500 }
+    );
+  }
+
+  const { error: turnError } = await admin.from("session_turns").insert({
+    session_id: session.id,
+    user_id: user.id,
+    turn_index: 0,
+    actor: "user",
+    input_modality: input.inputModality,
+    content: isolated.sanitizedText,
+    structured_feedback: {
+      naturalSpokenReformulation: evaluation.naturalSpokenReformulation,
+      totalFillerCount: spokenMetrics.totalFillerCount,
+    },
+  });
+
+  if (turnError) {
+    console.error("[speaking/evaluate] Turn insert error:", turnError);
   }
 
   const savedErrors = await persistExtractedErrorsToVault({
