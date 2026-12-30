@@ -21,12 +21,16 @@
  *   node scripts/verify-rls-integrity.mjs
  */
 
+import fs from "node:fs";
+import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 
 const PRODUCTION_PROJECT_REF = "vjqjunjvxwyudnlkzemc";
 
 const SUPABASE_URL = process.env.STAGING_SUPABASE_URL?.trim();
 const SUPABASE_ANON_KEY = process.env.STAGING_SUPABASE_ANON_KEY?.trim();
+const SUPABASE_SERVICE_ROLE_KEY =
+  process.env.STAGING_SUPABASE_SERVICE_ROLE_KEY?.trim();
 const EMAIL = process.env.TEST_USER_EMAIL?.trim();
 const PASSWORD = process.env.TEST_USER_PASSWORD?.trim();
 
@@ -368,6 +372,105 @@ await assertPermissionDenied42501(
       .update({ created_by: uid })
       .neq("id", "00000000-0000-4000-8000-000000000000")
 );
+
+// 0017: verify migrations explicitly grant service_role table privileges
+// (local Docker Supabase grants all by default, which can hide missing grants
+// on hosted Supabase where postgres default ACLs omit SELECT/INSERT/UPDATE/DELETE).
+{
+  const migrationsDir = path.join(process.cwd(), "supabase", "migrations");
+  const allMigrationSql = fs
+    .readdirSync(migrationsDir)
+    .filter((file) => file.endsWith(".sql"))
+    .sort()
+    .map((file) => fs.readFileSync(path.join(migrationsDir, file), "utf8"))
+    .join("\n")
+    .toLowerCase();
+
+  const requiredServiceRoleGrants = [
+    { table: "legal_acceptances", privileges: ["select", "insert"] },
+    { table: "ai_quota_settings", privileges: ["select"] },
+    { table: "organization_invitations", privileges: ["select"] },
+    { table: "organization_join_attempts", privileges: ["select"] },
+    { table: "profiles", privileges: ["select", "insert", "update"] },
+    { table: "cefr_assessments", privileges: ["select", "insert"] },
+    { table: "practice_sessions", privileges: ["select", "insert", "update", "delete"] },
+    { table: "session_turns", privileges: ["select", "insert"] },
+    { table: "error_vault_items", privileges: ["select", "insert", "update"] },
+    { table: "srs_review_logs", privileges: ["select", "insert"] },
+  ];
+
+  const missing = [];
+  for (const req of requiredServiceRoleGrants) {
+    const grantPattern = new RegExp(
+      `grant\\s+([^;]+?)\\s+on\\s+(?:table\\s+)?public\\.${req.table}\\s+to\\s+service_role\\b`,
+      "g"
+    );
+    const granted = new Set();
+    for (const match of allMigrationSql.matchAll(grantPattern)) {
+      for (const token of match[1].split(",")) {
+        granted.add(token.trim());
+      }
+    }
+    for (const priv of req.privileges) {
+      if (!granted.has(priv) && !granted.has("all") && !granted.has("all privileges")) {
+        missing.push(`${req.table}:${priv}`);
+      }
+    }
+  }
+
+  results.push({
+    check: "0017: explicit SQL service_role grants in migrations",
+    expected: "0 missing",
+    actual: missing.length === 0 ? "ALL EXPLICIT" : `MISSING: ${missing.join(", ")}`,
+    pass: missing.length === 0,
+  });
+}
+
+// 0017 live probe: when STAGING_SUPABASE_SERVICE_ROLE_KEY is supplied, verify
+// service_role actually passes PostgREST privilege checks (not 42501).
+if (SUPABASE_SERVICE_ROLE_KEY) {
+  const serviceClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+  for (const table of [
+    "legal_acceptances",
+    "ai_quota_settings",
+    "organization_invitations",
+    "organization_join_attempts",
+    "profiles",
+    "cefr_assessments",
+    "practice_sessions",
+    "session_turns",
+    "error_vault_items",
+    "srs_review_logs",
+  ]) {
+    await assertAllowed(`0017 live: service_role SELECT ${table}`, () =>
+      serviceClient.from(table).select("*").limit(1)
+    );
+  }
+
+  // Probe INSERT privilege on legal_acceptances without writing a row:
+  // PostgreSQL checks table ACL (42501) before CHECK constraints / triggers.
+  {
+    const { error } = await serviceClient.from("legal_acceptances").insert({
+      user_id: uid,
+      consent_type: "terms",
+      document_version: "bad",
+      org_id: null,
+    });
+    const code = error?.code ?? null;
+    const hasInsertPriv = code !== "42501" && error !== null;
+    results.push({
+      check: "0017 live: service_role INSERT privilege on legal_acceptances",
+      expected: "non-42501 constraint/trigger error",
+      actual: error
+        ? `${code ?? "NO_CODE"}: ${error.message}`
+        : "UNEXPECTED_INSERT",
+      pass: hasInsertPriv,
+    });
+  }
+}
 
 console.table(results);
 
