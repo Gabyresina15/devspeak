@@ -558,6 +558,56 @@ export type Database = {
         };
         Relationships: [];
       };
+      organizations: {
+        Row: {
+          id: string;
+          name: string;
+          slug: string;
+          invite_code: string;
+          seat_limit: number;
+          plan_tier: "pilot" | "team" | "enterprise";
+          created_by: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          slug: string;
+          invite_code?: string;
+          seat_limit?: number;
+          plan_tier?: "pilot" | "team" | "enterprise";
+          created_by: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          name?: string;
+          invite_code?: string;
+          seat_limit?: number;
+          plan_tier?: "pilot" | "team" | "enterprise";
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      organization_members: {
+        Row: {
+          organization_id: string;
+          user_id: string;
+          role: "owner" | "admin" | "member";
+          joined_at: string;
+        };
+        Insert: {
+          organization_id: string;
+          user_id: string;
+          role?: "owner" | "admin" | "member";
+          joined_at?: string;
+        };
+        Update: {
+          role?: "owner" | "admin" | "member";
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -648,6 +698,49 @@ export type Database = {
       };
       get_founder_dashboard_pulse: {
         Args: Record<string, never>;
+        Returns: Json;
+      };
+      create_organization: {
+        Args: {
+          p_name: string;
+          p_seat_limit?: number;
+        };
+        Returns: {
+          out_id: string;
+          out_name: string;
+          out_slug: string;
+          out_invite_code: string;
+          out_seat_limit: number;
+          out_plan_tier: string;
+        }[];
+      };
+      join_organization_by_code: {
+        Args: {
+          p_invite_code: string;
+        };
+        Returns: {
+          out_organization_id: string;
+          out_organization_name: string;
+          out_role: string;
+        }[];
+      };
+      rotate_organization_invite_code: {
+        Args: {
+          p_organization_id: string;
+        };
+        Returns: string;
+      };
+      remove_organization_member: {
+        Args: {
+          p_organization_id: string;
+          p_target_user_id: string;
+        };
+        Returns: boolean;
+      };
+      get_organization_team_report: {
+        Args: {
+          p_organization_id: string;
+        };
         Returns: Json;
       };
       consume_daily_quota: {

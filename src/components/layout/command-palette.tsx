@@ -7,6 +7,7 @@ import {
   Award,
   BookOpen,
   BrainCircuit,
+  Building2,
   Code2,
   Compass,
   Headphones,
@@ -93,6 +94,14 @@ const COMMAND_DESTINATIONS: readonly CommandDestination[] = [
     href: "/exam",
     keywords: "exam promotion level up certification ef set test mastery gates",
     icon: Award,
+  },
+  {
+    id: "team",
+    label: "DevSpeak for Teams (B2B CTO / HR Reports)",
+    subtitle: "Manage software engineering teams, invite links & CSV/PDF reports",
+    href: "/team",
+    keywords: "team b2b organization company cto hr csv report seats invite",
+    icon: Building2,
   },
   {
     id: "profile",

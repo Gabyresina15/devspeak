@@ -32,6 +32,8 @@ export default function robots(): MetadataRoute.Robots {
           "/speaking",
           "/vault",
           "/exam",
+          "/team",
+          "/join/",
           "/founder",
           "/profile",
           "/settings",

@@ -4,7 +4,7 @@
 **Health Check**: https://devspeak-five.vercel.app/api/health  
 **PWA Manifest**: https://devspeak-five.vercel.app/manifest.webmanifest
 
-**Next.js 16 (App Router) • TypeScript (`strict: true`, zero `any`) • Tailwind CSS + shadcn/ui • Supabase PostgreSQL (`ENABLE + FORCE RLS` on 13 tables) • Vercel AI SDK (Dual-Tier Meta Muse + Gemini Fallback) • FSRS-4.5 • 67 Vitest Tests**
+**Next.js 16 (App Router) • TypeScript (`strict: true`, zero `any`) • Tailwind CSS + shadcn/ui • Supabase PostgreSQL (`ENABLE + FORCE RLS` on 15 tables) • Vercel AI SDK (Dual-Tier Meta Muse + Gemini Fallback) • FSRS-4.5 • Multi-Tenant B2B Teams • 72 Vitest Tests**
 
 **DevSpeak** is a full-stack linguistic acquisition platform engineered specifically for software developers preparing to collaborate, write, speak, and interview in international remote teams (CEFR **A1** through **C2**).
 
@@ -18,7 +18,7 @@
 
 It is engineered around two non-negotiable mandates:
 1. **Real Daily Acquisition Engine (Evidence-Based SLA + Invisible UX)**: Every module implements peer-reviewed Second Language Acquisition (SLA) and cognitive memory mechanisms under the hood—while keeping the learner interface calm, jargon-free, grouped into 3 clear navigation tiers, capped at bite-sized 5-card review rounds, and bilingual in Spanish for `A1–A2` beginners.
-2. **Auditable Production Portfolio Architecture**: Zero-login **Live Pedagogical Preview** on `/`, **Real-Work & Real-Interview Briefings** (paste `git log`, PR diffs, or target Job Descriptions), opt-in **Verified LinkedIn CEFR Certificates (`/verify/[token]`)**, installable **PWA**, strict TypeScript (`strict: true`, zero `any`), `ENABLE + FORCE ROW LEVEL SECURITY` across all **13 PostgreSQL tables** with zero `service_role` keys in Vercel, 3-layer AI cost protection, strict CSP headers, 1-click GDPR account deletion, private founder pulse (`/founder`), and **67 automated unit & security tests**.
+2. **Auditable Production Portfolio & B2B SaaS Architecture**: Zero-login **Live Pedagogical Preview** on `/`, **Real-Work & Real-Interview Briefings** (paste `git log`, PR diffs, or target Job Descriptions), **DevSpeak for Teams (`/team`)** multi-tenant CTO/HR reporting with CSV/PDF export, opt-in **Verified LinkedIn CEFR Certificates (`/verify/[token]`)**, installable **PWA**, strict TypeScript (`strict: true`, zero `any`), `ENABLE + FORCE ROW LEVEL SECURITY` across all **15 PostgreSQL tables** with zero `service_role` keys in Vercel, 3-layer AI cost protection, strict CSP headers, 1-click GDPR account deletion, private founder pulse (`/founder`), and **72 automated unit & security tests**.
 
 ---
 
@@ -30,7 +30,7 @@ flowchart TD
         UI_PUB["Public Surface: Landing Preview (A1/B2/C1) & LinkedIn Verify (/verify/[token])"]
         UI_PATH["Your Path: Single-Action Today (/dashboard), 16-Unit Learn (/learn), 5-Card FSRS Review (/vault)"]
         UI_LABS["Practice Labs: Real-Work Simulator, Blind Listening + Connected Speech, Async Lab, Speaking 90-60-45s"]
-        UI_CERT["Certification & Profile: 4-Skill Non-Compensatory Exam (/exam), Can-Do Matrix (/profile), Founder Pulse (/founder)"]
+        UI_CERT["Certification & B2B: 4-Skill Exam (/exam), Teams CTO/HR Reports (/team), Profile (/profile), Founder (/founder)"]
     end
 
     subgraph Server["Authenticated Route Handlers & SSR Proxy (Server-Only)"]
@@ -51,7 +51,7 @@ flowchart TD
 
     subgraph DB["Supabase (PostgreSQL 15+ & Auth)"]
         SUPA_AUTH["Supabase Auth (Google OAuth + GitHub OAuth + Email/Password)"]
-        PG["13 PostgreSQL Tables (ENABLE + FORCE RLS + Column-Level Privileges)"]
+        PG["15 PostgreSQL Tables (ENABLE + FORCE RLS + Column-Level Privileges)"]
         RPC["SECURITY DEFINER RPCs: consume_daily_quota, apply_profile_engagement, record_cefr_exam_attempt, toggle_exam_certificate_sharing, get_public_verified_certificate, get_founder_dashboard_pulse, submit_product_feedback, delete_own_account"]
     end
 
@@ -94,9 +94,9 @@ DevSpeak applies empirical research from SLA, cognitive psychology, and behavior
 
 ---
 
-## Database Schema & Migrations (`0001`–`0010`)
+## Database Schema & Migrations (`0001`–`0011`)
 
-All **13 PostgreSQL tables** in [`supabase/migrations/`](./supabase/migrations) enforce `ENABLE + FORCE ROW LEVEL SECURITY`, least-privilege table/column `GRANT`s, and zero `TRUNCATE`/`REFERENCES`/`TRIGGER` privileges for `anon` or `authenticated`:
+All **15 PostgreSQL tables** in [`supabase/migrations/`](./supabase/migrations) enforce `ENABLE + FORCE ROW LEVEL SECURITY`, least-privilege table/column `GRANT`s, and zero `TRUNCATE`/`REFERENCES`/`TRIGGER` privileges for `anon` or `authenticated`:
 
 1. [`0001_initial_schema.sql`](./supabase/migrations/0001_initial_schema.sql): Domain enums, 7 core tables, indexes, triggers, atomic RPCs, and baseline RLS.
 2. [`0002_fix_grants_and_rls.sql`](./supabase/migrations/0002_fix_grants_and_rls.sql): Idempotent least-privilege `GRANT`/`REVOKE` enforcement and profile backfill.
@@ -108,10 +108,11 @@ All **13 PostgreSQL tables** in [`supabase/migrations/`](./supabase/migrations) 
 8. [`0008_cefr_promotion_exams.sql`](./supabase/migrations/0008_cefr_promotion_exams.sql): Read-only `cefr_exam_attempts` + `record_cefr_exam_attempt` enforcing SQL-level 5-day longitudinal gates, non-compensatory floors, 48h cooldown, and atomic level promotion.
 9. [`0009_cognitive_accelerator.sql`](./supabase/migrations/0009_cognitive_accelerator.sql): FSRS-4.5 DSR state (`fsrs_stability`, `fsrs_difficulty`), confidence/hypercorrection logs, active `saved_chunks` SRS scheduling, and Gollwitzer `If → Then` columns with preserved column-level grants.
 10. [`0010_real_work_certificates_and_founder.sql`](./supabase/migrations/0010_real_work_certificates_and_founder.sql): Opt-in verifiable public CEFR certificates (`toggle_exam_certificate_sharing`, `get_public_verified_certificate`) and locked `app_founders` + `get_founder_dashboard_pulse()`.
+11. [`0011_b2b_organizations_and_teams.sql`](./supabase/migrations/0011_b2b_organizations_and_teams.sql): Multi-tenant B2B `organizations` & `organization_members` (`ENABLE + FORCE RLS`, zero-recursion SELECT policies, zero direct write grants) + 5 `SECURITY DEFINER` RPCs for seat-limited invites and privacy-preserving CTO/HR team reports (zero raw transcript or email exposure).
 
 ---
 
-## Automated Test Coverage (`11 Suites • 67 Tests`)
+## Automated Test Coverage (`12 Suites • 72 Tests`)
 
 Run `npm test` (Vitest) to verify all critical domain, psychometric, and security invariants:
 - **Memory & Pedagogy**: `srs-scheduler.test.ts` (SM-2 compat), `v3-engagement-and-learning.test.ts` (Streak Freeze, category interleaving, XP, Shadowing), `v6-learn-and-launch-shield.test.ts` (curriculum drills & remediation), `v7-listening-and-curriculum.test.ts` (16 units + dictation), `v8-cefr-promotion-exam.test.ts` (5 blueprints, 5 longitudinal gates, non-compensatory floors), `v9-cognitive-accelerator.test.ts` (FSRS-4.5 90% curve, Hypercorrection, Self-Repair, Pretests, Connected Speech, 4/3/2 Sprint, 2-Min Rescue, Can-Do matrix).
@@ -144,7 +145,7 @@ Copy [`.env.example`](./.env.example) to `.env.local`:
 ```bash
 npm install
 cp .env.example .env.local
-# Apply supabase/migrations/0001..0010 in Supabase SQL Editor
+# Apply supabase/migrations/0001..0011 in Supabase SQL Editor
 npx tsc --noEmit
 npm run lint
 npm test

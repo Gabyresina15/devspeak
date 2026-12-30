@@ -8,6 +8,7 @@ import {
   Award,
   BookOpen,
   BrainCircuit,
+  Building2,
   Code2,
   Flame,
   Headphones,
@@ -147,13 +148,19 @@ export function WorkspaceNav({
       ],
     },
     {
-      heading: es ? "Nivel" : "Certification",
+      heading: es ? "Nivel y Equipos" : "Certification & Teams",
       items: [
         {
           href: "/exam",
           label: es ? "Subir de Nivel" : "Level Exam",
           shortLabel: es ? "Nivel" : "Exam",
           icon: Award,
+        },
+        {
+          href: "/team",
+          label: es ? "Equipos (B2B)" : "Teams (B2B)",
+          shortLabel: "Teams",
+          icon: Building2,
         },
       ],
     },
