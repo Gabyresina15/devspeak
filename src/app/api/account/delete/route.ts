@@ -47,6 +47,16 @@ export async function POST(request: Request) {
   });
 
   if (error) {
+    const message = error.message ?? "";
+    if (message.includes("Transfer ownership")) {
+      return NextResponse.json(
+        {
+          error:
+            "Transfer ownership to another member before deleting the only owner or admin account.",
+        },
+        { status: 409 }
+      );
+    }
     return NextResponse.json(
       { error: "Could not delete the account right now. Please try again." },
       { status: 500 }

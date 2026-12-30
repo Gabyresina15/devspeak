@@ -573,7 +573,7 @@ export type Database = {
           invite_code: string;
           seat_limit: number;
           plan_tier: "pilot" | "team" | "enterprise";
-          created_by: string;
+          created_by: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -584,7 +584,7 @@ export type Database = {
           invite_code?: string;
           seat_limit?: number;
           plan_tier?: "pilot" | "team" | "enterprise";
-          created_by: string;
+          created_by?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -812,6 +812,13 @@ export type Database = {
         Args: {
           p_organization_id: string;
           p_target_user_id: string;
+        };
+        Returns: boolean;
+      };
+      transfer_organization_ownership: {
+        Args: {
+          p_organization_id: string;
+          p_new_owner_id: string;
         };
         Returns: boolean;
       };

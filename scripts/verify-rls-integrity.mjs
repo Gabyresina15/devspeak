@@ -299,6 +299,16 @@ await assertAllowed("Positive control: UPDATE profiles.weekly_xp_goal", () =>
     .eq("id", uid)
 );
 
+// PR2: a signed-in user must not be able to rewrite organization ownership.
+await assertPermissionDenied42501(
+  "SEC-04a: UPDATE organizations.created_by",
+  () =>
+    supabase
+      .from("organizations")
+      .update({ created_by: uid })
+      .neq("id", "00000000-0000-4000-8000-000000000000")
+);
+
 console.table(results);
 
 const failed = results.filter((r) => !r.pass);

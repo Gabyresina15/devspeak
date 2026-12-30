@@ -164,6 +164,29 @@ export function TeamWorkspace({
     }
   }
 
+  async function handleTransferOwnership(
+    organizationId: string,
+    newOwnerId: string
+  ) {
+    setErrorMsg(null);
+    setBusyAction(`transfer:${newOwnerId}`);
+    try {
+      const res = await fetch("/api/team/ownership/transfer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, newOwnerId }),
+      });
+      const payload = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setErrorMsg(payload.error ?? "Could not transfer ownership.");
+        return;
+      }
+      router.refresh();
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function handleRemoveOrLeave(
     organizationId: string,
     targetUserId: string
@@ -717,6 +740,9 @@ export function TeamWorkspace({
                       const canRemove =
                         member.orgRole !== "owner" &&
                         member.userId !== currentUserId;
+                      const canTransfer =
+                        activeReport.viewerRole === "owner" &&
+                        member.userId !== currentUserId;
 
                       return (
                         <tr
@@ -809,24 +835,44 @@ export function TeamWorkspace({
                           </td>
 
                           <td className="px-4 py-3.5 text-right print:hidden">
-                            {canRemove && (
-                              <button
-                                type="button"
-                                title="Remove member"
-                                disabled={
-                                  busyAction === `remove:${member.userId}`
-                                }
-                                onClick={() =>
-                                  void handleRemoveOrLeave(
-                                    activeReport.organization.id,
-                                    member.userId
-                                  )
-                                }
-                                className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-red-300"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
+                            <div className="flex items-center justify-end gap-1">
+                              {canTransfer && (
+                                <button
+                                  type="button"
+                                  title="Transfer ownership"
+                                  disabled={
+                                    busyAction === `transfer:${member.userId}`
+                                  }
+                                  onClick={() =>
+                                    void handleTransferOwnership(
+                                      activeReport.organization.id,
+                                      member.userId
+                                    )
+                                  }
+                                  className="rounded px-2 py-1 text-[10px] text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+                                >
+                                  Make owner
+                                </button>
+                              )}
+                              {canRemove && (
+                                <button
+                                  type="button"
+                                  title="Remove member"
+                                  disabled={
+                                    busyAction === `remove:${member.userId}`
+                                  }
+                                  onClick={() =>
+                                    void handleRemoveOrLeave(
+                                      activeReport.organization.id,
+                                      member.userId
+                                    )
+                                  }
+                                  className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-red-300"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );

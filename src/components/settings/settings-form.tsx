@@ -68,7 +68,8 @@ function DeleteAccountSection({ spanishSupport }: { spanishSupport: boolean }) {
         <p className="text-sm font-medium text-red-200">Delete account &amp; data</p>
         <p className="mt-0.5 text-xs text-muted-foreground">
           Permanently removes your profile, sessions, Error Vault, chunks and
-          feedback. This cannot be undone.
+          feedback. This cannot be undone. If you are the only owner or admin of
+          a team that still has members, transfer ownership first.
         </p>
         <p className="mt-2 text-sm text-zinc-100">
           <a href="#delete-account" className="underline-offset-2 hover:underline">
