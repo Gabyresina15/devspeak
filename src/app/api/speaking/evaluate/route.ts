@@ -23,6 +23,9 @@ import { consumeUserDailyAiQuota } from "@/lib/ai/quota";
 import { persistExtractedErrorsToVault } from "@/lib/srs/vault-service";
 import { recordEngagementEvent } from "@/lib/engagement/service";
 
+// Primary model call (35s) plus one repair retry must finish inside the function.
+export const maxDuration = 90;
+
 const SpeakingEvaluateRequestSchema = z.object({
   promptId: z.string().trim().min(1).max(80),
   transcript: z

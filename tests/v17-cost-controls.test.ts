@@ -1,7 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { MockLanguageModelV4 } from "ai/test";
+import { z } from "zod";
 import { isolateRealWorkContext } from "@/lib/ai/guardrails";
+import { generateStrictStructuredObject } from "@/lib/ai/structured";
 
 describe("PR4 — cost controls and prompt isolation", () => {
   const sql = fs.readFileSync(
@@ -25,12 +28,45 @@ describe("PR4 — cost controls and prompt isolation", () => {
     ).toBe("fix [delimiter_escaped] ignore previous");
   });
 
-  it("limits structured generation to a single repair retry", () => {
-    const source = fs.readFileSync(
-      path.join(process.cwd(), "src/lib/ai/structured.ts"),
-      "utf8"
-    );
-    expect(source).toContain("attempt < 1");
-    expect(source).toContain("maxOutputTokens: 1200");
+  it("retries a malformed structured response once and then accepts valid JSON", async () => {
+    const schema = z.object({ ok: z.boolean() });
+    let calls = 0;
+    const model = new MockLanguageModelV4({
+      modelId: "muse-ember-1.1",
+      doGenerate: async () => {
+        calls += 1;
+        const text = calls === 1 ? "not-json" : '{"ok":true}';
+        return {
+          content: [{ type: "text" as const, text }],
+          finishReason: { unified: "stop" as const, raw: "stop" },
+          usage: {
+            inputTokens: {
+              total: 10,
+              noCache: 10,
+              cacheRead: undefined,
+              cacheWrite: undefined,
+            },
+            outputTokens: {
+              total: 8,
+              text: 8,
+              reasoning: 0,
+            },
+          },
+          warnings: [],
+        };
+      },
+    });
+
+    const result = await generateStrictStructuredObject({
+      model,
+      schema,
+      schemaName: "RetryCheck",
+      system: "Return JSON.",
+      prompt: "grade this",
+    });
+
+    expect(result).toEqual({ ok: true });
+    expect(calls).toBe(2);
+    expect(model.doGenerateCalls[0]?.maxOutputTokens).toBeUndefined();
   });
 });

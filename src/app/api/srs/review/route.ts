@@ -26,6 +26,9 @@ import { checkAiProviderStatus, getLanguageModel } from "@/lib/ai/provider";
 import { generateStrictStructuredObject } from "@/lib/ai/structured";
 import { consumeUserDailyAiQuota } from "@/lib/ai/quota";
 
+// Primary model call (35s) plus one repair retry must finish inside the function.
+export const maxDuration = 90;
+
 export async function POST(request: Request) {
   if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
     return NextResponse.json(

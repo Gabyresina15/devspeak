@@ -29,6 +29,9 @@ import { analyzeSpokenTranscriptMetrics } from "@/lib/speech/filler-detector";
 import { persistExtractedErrorsToVault } from "@/lib/srs/vault-service";
 import { formatDbError } from "@/lib/api/db-error";
 
+// Primary model call (35s) plus one repair retry must finish inside the function.
+export const maxDuration = 90;
+
 const ExamSubmitSchema = z.object({
   targetLevel: z.enum(["A2", "B1", "B2", "C1", "C2"]),
   readingAnswers: z.array(z.number().int().min(0).max(3).nullable()).length(6),

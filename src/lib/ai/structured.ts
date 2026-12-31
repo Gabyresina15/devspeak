@@ -1,4 +1,10 @@
-import { generateObject, generateText, type LanguageModel } from "ai";
+import {
+  generateObject,
+  generateText,
+  NoObjectGeneratedError,
+  type LanguageModel,
+  type LanguageModelUsage,
+} from "ai";
 import type { z } from "zod";
 
 export interface StructuredGenerationOptions<TSchema extends z.ZodTypeAny> {
@@ -11,7 +17,16 @@ export interface StructuredGenerationOptions<TSchema extends z.ZodTypeAny> {
   timeoutMs?: number;
 }
 
-const DEFAULT_LLM_TIMEOUT_MS = 35_000;
+export const DEFAULT_LLM_TIMEOUT_MS = 35_000;
+
+/**
+ * Worst-case wall clock for one structured call: the primary attempt plus one
+ * repair retry, each bounded by the per-call timeout. Route handlers that invoke
+ * the model export `maxDuration` at or above this budget.
+ */
+export const STRUCTURED_GENERATION_BUDGET_SECONDS = Math.ceil(
+  (DEFAULT_LLM_TIMEOUT_MS * 2) / 1000
+);
 
 /**
  * Extracts the outermost JSON object from raw model text (handles markdown ```json fences).
@@ -30,11 +45,75 @@ export function extractJsonObjectString(rawText: string): string {
   return candidate;
 }
 
+function modelIdOf(model: LanguageModel): string {
+  if (typeof model === "string") {
+    return model;
+  }
+  return model.modelId;
+}
+
+function usageForLog(usage: LanguageModelUsage | undefined) {
+  if (!usage) {
+    return null;
+  }
+
+  return {
+    inputTokens: usage.inputTokens ?? null,
+    outputTokens: usage.outputTokens ?? null,
+    textTokens: usage.outputTokenDetails?.textTokens ?? null,
+    reasoningTokens: usage.outputTokenDetails?.reasoningTokens ?? null,
+    totalTokens: usage.totalTokens ?? null,
+  };
+}
+
+/**
+ * Server-only diagnostic for truncated or empty model output.
+ * Logs finish reason, token usage, model id, and text length. Never logs prompt
+ * or response content.
+ */
+export function logIncompleteModelOutput(details: {
+  phase: "generateObject" | "generateText";
+  model: LanguageModel;
+  finishReason: string | undefined;
+  usage: LanguageModelUsage | undefined;
+  textLength: number;
+}): void {
+  const empty = details.textLength === 0;
+  if (details.finishReason !== "length" && !empty) {
+    return;
+  }
+
+  console.error("[ai/structured] incomplete model output", {
+    phase: details.phase,
+    model: modelIdOf(details.model),
+    finishReason: details.finishReason ?? null,
+    textLength: details.textLength,
+    usage: usageForLog(details.usage),
+  });
+}
+
+function isTimeoutError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === "TimeoutError" || error.name === "AbortError")
+  );
+}
+
+function timeoutError(timeoutMs: number): Error {
+  return new Error(
+    `AI provider request timed out after ${Math.round(timeoutMs / 1000)}s.`
+  );
+}
+
 /**
  * Executes strict structured generation compatible with Meta Model API (api.meta.ai/v1).
  * 1. Primary path: native structured outputs via Vercel AI SDK `generateObject` with AbortSignal timeout.
  * 2. Resilient fallback: raw JSON generation + extraction + `schema.safeParse()`,
  *    with 1 automatic self-correction retry if format validation fails.
+ *
+ * Output length is left to the provider. Daily per-user and per-org quotas are the
+ * cost control; a fixed `maxOutputTokens` truncates evaluation JSON and, on
+ * reasoning models, can consume the budget before any visible text is emitted.
  */
 export async function generateStrictStructuredObject<
   TSchema extends z.ZodTypeAny
@@ -51,20 +130,31 @@ export async function generateStrictStructuredObject<
       prompt: options.prompt,
       temperature,
       abortSignal: AbortSignal.timeout(timeoutMs),
-      maxOutputTokens: 1200,
+    });
+
+    const objectText = JSON.stringify(result.object);
+    logIncompleteModelOutput({
+      phase: "generateObject",
+      model: options.model,
+      finishReason: result.finishReason,
+      usage: result.usage,
+      textLength: objectText.length,
     });
 
     return result.object as z.infer<TSchema>;
   } catch (primaryError) {
-    // Do not retry twice if the upstream network timed out completely
-    if (
-      primaryError instanceof Error &&
-      (primaryError.name === "TimeoutError" ||
-        primaryError.name === "AbortError")
-    ) {
-      throw new Error(
-        `AI provider request timed out after ${Math.round(timeoutMs / 1000)}s.`
-      );
+    if (isTimeoutError(primaryError)) {
+      throw timeoutError(timeoutMs);
+    }
+
+    if (NoObjectGeneratedError.isInstance(primaryError)) {
+      logIncompleteModelOutput({
+        phase: "generateObject",
+        model: options.model,
+        finishReason: primaryError.finishReason,
+        usage: primaryError.usage,
+        textLength: primaryError.text?.length ?? 0,
+      });
     }
 
     let lastValidationMessage =
@@ -76,13 +166,28 @@ export async function generateStrictStructuredObject<
       const retryNote =
         "Return ONLY a single valid JSON object matching every required field (use null for nullable fields, never omit keys).";
 
-      const textResult = await generateText({
+      let textResult;
+      try {
+        textResult = await generateText({
+          model: options.model,
+          system: `${options.system}\n\nCRITICAL OUTPUT FORMAT: ${retryNote}`,
+          prompt: options.prompt,
+          temperature: 0.2,
+          abortSignal: AbortSignal.timeout(timeoutMs),
+        });
+      } catch (retryError) {
+        if (isTimeoutError(retryError)) {
+          throw timeoutError(timeoutMs);
+        }
+        throw retryError;
+      }
+
+      logIncompleteModelOutput({
+        phase: "generateText",
         model: options.model,
-        system: `${options.system}\n\nCRITICAL OUTPUT FORMAT: ${retryNote}`,
-        prompt: options.prompt,
-        temperature: 0.2,
-        abortSignal: AbortSignal.timeout(timeoutMs),
-        maxOutputTokens: 1200,
+        finishReason: textResult.finishReason,
+        usage: textResult.usage,
+        textLength: textResult.text.length,
       });
 
       try {

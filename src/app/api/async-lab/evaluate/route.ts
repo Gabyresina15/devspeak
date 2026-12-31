@@ -23,6 +23,9 @@ import { persistExtractedErrorsToVault } from "@/lib/srs/vault-service";
 import { getNextCefrTarget } from "@/lib/dashboard/progression";
 import { recordEngagementEvent } from "@/lib/engagement/service";
 
+// Primary model call (35s) plus one repair retry must finish inside the function.
+export const maxDuration = 90;
+
 function clampScore(n: number): number {
   return Math.max(0, Math.min(100, Math.round(n)));
 }

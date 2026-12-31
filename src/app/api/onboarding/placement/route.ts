@@ -23,6 +23,9 @@ import { buildPlacementEvaluatorPrompt } from "@/lib/ai/prompts/placement";
 import { computeErrorFingerprint } from "@/lib/srs/deduplication";
 import { formatDbError } from "@/lib/api/db-error";
 
+// Primary model call (35s) plus one repair retry must finish inside the function.
+export const maxDuration = 90;
+
 export async function POST(request: Request) {
   if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
     return NextResponse.json(
