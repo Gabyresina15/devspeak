@@ -23,14 +23,17 @@ import {
   isolateUserLinguisticSample,
 } from "@/lib/ai/guardrails";
 import { checkAiProviderStatus, getLanguageModel } from "@/lib/ai/provider";
-import { generateStrictStructuredObject } from "@/lib/ai/structured";
+import {
+  EVALUATION_LLM_TIMEOUT_MS,
+  generateStrictStructuredObject,
+} from "@/lib/ai/structured";
 import { consumeUserDailyAiQuota } from "@/lib/ai/quota";
 import { analyzeSpokenTranscriptMetrics } from "@/lib/speech/filler-detector";
 import { persistExtractedErrorsToVault } from "@/lib/srs/vault-service";
 import { formatDbError } from "@/lib/api/db-error";
 
-// Primary model call (35s) plus one repair retry must finish inside the function.
-export const maxDuration = 90;
+// 90s model timeout, plus one repair retry, plus persistence margin. Below Vercel's 300s cap.
+export const maxDuration = 210;
 
 const ExamSubmitSchema = z.object({
   targetLevel: z.enum(["A2", "B1", "B2", "C1", "C2"]),
@@ -241,6 +244,7 @@ export async function POST(request: Request) {
       system,
       prompt,
       temperature: 0.15,
+      timeoutMs: EVALUATION_LLM_TIMEOUT_MS,
     });
 
     productiveEval = {

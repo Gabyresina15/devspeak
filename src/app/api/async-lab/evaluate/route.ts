@@ -17,14 +17,17 @@ import {
 } from "@/lib/ai/guardrails";
 import { buildAdaptiveSystemPrompt, getCefrBand } from "@/lib/ai/cefr-matrix";
 import { checkAiProviderStatus, getLanguageModel } from "@/lib/ai/provider";
-import { generateStrictStructuredObject } from "@/lib/ai/structured";
+import {
+  EVALUATION_LLM_TIMEOUT_MS,
+  generateStrictStructuredObject,
+} from "@/lib/ai/structured";
 import { consumeUserDailyAiQuota } from "@/lib/ai/quota";
 import { persistExtractedErrorsToVault } from "@/lib/srs/vault-service";
 import { getNextCefrTarget } from "@/lib/dashboard/progression";
 import { recordEngagementEvent } from "@/lib/engagement/service";
 
-// Primary model call (35s) plus one repair retry must finish inside the function.
-export const maxDuration = 90;
+// 90s model timeout, plus one repair retry, plus persistence margin. Below Vercel's 300s cap.
+export const maxDuration = 210;
 
 function clampScore(n: number): number {
   return Math.max(0, Math.min(100, Math.round(n)));
@@ -154,6 +157,7 @@ Extract real mistakes into "extractedErrors" using canonical snake_case patternK
       system,
       prompt: `SCENARIO: ${template?.scenarioEn ?? scenarioTitle}\n\nLEARNER DRAFT:\n${isolated.wrappedSample}`,
       temperature: 0.25,
+      timeoutMs: EVALUATION_LLM_TIMEOUT_MS,
     });
 
     feedback = {

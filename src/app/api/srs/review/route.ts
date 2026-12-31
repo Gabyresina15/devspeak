@@ -23,11 +23,14 @@ import {
 } from "@/lib/ai/guardrails";
 import { buildAdaptiveSystemPrompt } from "@/lib/ai/cefr-matrix";
 import { checkAiProviderStatus, getLanguageModel } from "@/lib/ai/provider";
-import { generateStrictStructuredObject } from "@/lib/ai/structured";
+import {
+  INTERACTIVE_LLM_TIMEOUT_MS,
+  generateStrictStructuredObject,
+} from "@/lib/ai/structured";
 import { consumeUserDailyAiQuota } from "@/lib/ai/quota";
 
-// Primary model call (35s) plus one repair retry must finish inside the function.
-export const maxDuration = 90;
+// SRS grading keeps the short 35s model timeout, plus one repair retry and margin.
+export const maxDuration = 100;
 
 export async function POST(request: Request) {
   if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
@@ -147,6 +150,7 @@ If the learner wrote a valid, grammatically sound alternative technical phrasing
             system,
             prompt: `Evaluate this learner SRS attempt:\n${isolated.wrappedSample}`,
             temperature: 0.1,
+            timeoutMs: INTERACTIVE_LLM_TIMEOUT_MS,
           });
 
           const rawClamped = clampSrsGrade(llmGrade.grade);

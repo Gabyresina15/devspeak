@@ -17,14 +17,17 @@ import {
 } from "@/lib/onboarding/placement-items";
 import { isolateUserLinguisticSample } from "@/lib/ai/guardrails";
 import { checkAiProviderStatus, getLanguageModel } from "@/lib/ai/provider";
-import { generateStrictStructuredObject } from "@/lib/ai/structured";
+import {
+  EVALUATION_LLM_TIMEOUT_MS,
+  generateStrictStructuredObject,
+} from "@/lib/ai/structured";
 import { consumeUserDailyAiQuota } from "@/lib/ai/quota";
 import { buildPlacementEvaluatorPrompt } from "@/lib/ai/prompts/placement";
 import { computeErrorFingerprint } from "@/lib/srs/deduplication";
 import { formatDbError } from "@/lib/api/db-error";
 
-// Primary model call (35s) plus one repair retry must finish inside the function.
-export const maxDuration = 90;
+// 90s model timeout, plus one repair retry, plus persistence margin. Below Vercel's 300s cap.
+export const maxDuration = 210;
 
 export async function POST(request: Request) {
   if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
@@ -167,6 +170,7 @@ export async function POST(request: Request) {
       system,
       prompt,
       temperature: 0.2,
+      timeoutMs: EVALUATION_LLM_TIMEOUT_MS,
     });
 
     const reconciledLevel = reconcileCefrLevels(

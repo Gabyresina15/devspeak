@@ -16,13 +16,16 @@ import {
 } from "@/lib/ai/guardrails";
 import { buildAdaptiveSystemPrompt } from "@/lib/ai/cefr-matrix";
 import { checkAiProviderStatus, getLanguageModel } from "@/lib/ai/provider";
-import { generateStrictStructuredObject } from "@/lib/ai/structured";
+import {
+  EVALUATION_LLM_TIMEOUT_MS,
+  generateStrictStructuredObject,
+} from "@/lib/ai/structured";
 import { consumeUserDailyAiQuota } from "@/lib/ai/quota";
 import { persistExtractedErrorsToVault } from "@/lib/srs/vault-service";
 import { recordEngagementEvent } from "@/lib/engagement/service";
 
-// Primary model call (35s) plus one repair retry must finish inside the function.
-export const maxDuration = 90;
+// 90s model timeout, plus one repair retry, plus persistence margin. Below Vercel's 300s cap.
+export const maxDuration = 210;
 
 function clampPercent(val: number): number {
   return Math.max(0, Math.min(100, Math.round(val)));
@@ -178,6 +181,7 @@ Highlight strong technical vocabulary used, provide 2-4 concrete actionable impr
       system,
       prompt: `Evaluate the learner's turns across this roleplay transcript:\n\n${transcript}`,
       temperature: 0.25,
+      timeoutMs: EVALUATION_LLM_TIMEOUT_MS,
     });
 
     report = {

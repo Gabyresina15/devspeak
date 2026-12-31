@@ -18,13 +18,16 @@ import {
 } from "@/lib/ai/guardrails";
 import { buildAdaptiveSystemPrompt } from "@/lib/ai/cefr-matrix";
 import { checkAiProviderStatus, getLanguageModel } from "@/lib/ai/provider";
-import { generateStrictStructuredObject } from "@/lib/ai/structured";
+import {
+  EVALUATION_LLM_TIMEOUT_MS,
+  generateStrictStructuredObject,
+} from "@/lib/ai/structured";
 import { consumeUserDailyAiQuota } from "@/lib/ai/quota";
 import { persistExtractedErrorsToVault } from "@/lib/srs/vault-service";
 import { recordEngagementEvent } from "@/lib/engagement/service";
 
-// Primary model call (35s) plus one repair retry must finish inside the function.
-export const maxDuration = 90;
+// 90s model timeout, plus one repair retry, plus persistence margin. Below Vercel's 300s cap.
+export const maxDuration = 210;
 
 const SpeakingEvaluateRequestSchema = z.object({
   promptId: z.string().trim().min(1).max(80),
@@ -162,6 +165,7 @@ Focus strictly on SPOKEN communication (not stiff academic prose):
         isolated.wrappedSample,
       ].join("\n\n"),
       temperature: 0.25,
+      timeoutMs: EVALUATION_LLM_TIMEOUT_MS,
     });
 
     evaluation = {

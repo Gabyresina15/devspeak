@@ -17,16 +17,40 @@ export interface StructuredGenerationOptions<TSchema extends z.ZodTypeAny> {
   timeoutMs?: number;
 }
 
+/** Short budget for interactive turns and SRS grading (fast tier). */
 export const DEFAULT_LLM_TIMEOUT_MS = 35_000;
+export const INTERACTIVE_LLM_TIMEOUT_MS = DEFAULT_LLM_TIMEOUT_MS;
+
+/**
+ * Smart-tier evaluations (speaking, placement, session report, async lab, exam)
+ * regularly take 25–37s. 90s leaves margin above the observed 37s speaking timeout
+ * without depending on an output-token cap.
+ */
+export const EVALUATION_LLM_TIMEOUT_MS = 90_000;
+
+/** Extra seconds so auth, quota, and persistence can finish after the model returns. */
+export const ROUTE_DURATION_MARGIN_SECONDS = 30;
 
 /**
  * Worst-case wall clock for one structured call: the primary attempt plus one
  * repair retry, each bounded by the per-call timeout. Route handlers that invoke
  * the model export `maxDuration` at or above this budget.
  */
-export const STRUCTURED_GENERATION_BUDGET_SECONDS = Math.ceil(
-  (DEFAULT_LLM_TIMEOUT_MS * 2) / 1000
-);
+export function structuredGenerationBudgetSeconds(
+  timeoutMs: number = DEFAULT_LLM_TIMEOUT_MS
+): number {
+  return Math.ceil((timeoutMs * 2) / 1000);
+}
+
+export const STRUCTURED_GENERATION_BUDGET_SECONDS =
+  structuredGenerationBudgetSeconds(DEFAULT_LLM_TIMEOUT_MS);
+
+export const INTERACTIVE_ROUTE_MAX_DURATION_SECONDS =
+  STRUCTURED_GENERATION_BUDGET_SECONDS + ROUTE_DURATION_MARGIN_SECONDS;
+
+export const EVALUATION_ROUTE_MAX_DURATION_SECONDS =
+  structuredGenerationBudgetSeconds(EVALUATION_LLM_TIMEOUT_MS) +
+  ROUTE_DURATION_MARGIN_SECONDS;
 
 /**
  * Extracts the outermost JSON object from raw model text (handles markdown ```json fences).

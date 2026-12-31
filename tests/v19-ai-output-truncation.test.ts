@@ -4,8 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
 import { z } from "zod";
 import {
+  EVALUATION_LLM_TIMEOUT_MS,
+  EVALUATION_ROUTE_MAX_DURATION_SECONDS,
   generateStrictStructuredObject,
-  STRUCTURED_GENERATION_BUDGET_SECONDS,
+  INTERACTIVE_LLM_TIMEOUT_MS,
+  INTERACTIVE_ROUTE_MAX_DURATION_SECONDS,
+  structuredGenerationBudgetSeconds,
 } from "@/lib/ai/structured";
 
 const EvaluationSchema = z.object({
@@ -158,26 +162,40 @@ describe("structured generation output handling", () => {
     expect(logged).not.toContain(USER_PROMPT);
   });
 
-  it("keeps the two-call timeout budget inside the route maxDuration", async () => {
-    expect(STRUCTURED_GENERATION_BUDGET_SECONDS).toBe(70);
+  it("keeps each route maxDuration above its model timeout budget and under 300s", () => {
+    expect(structuredGenerationBudgetSeconds(INTERACTIVE_LLM_TIMEOUT_MS)).toBe(70);
+    expect(structuredGenerationBudgetSeconds(EVALUATION_LLM_TIMEOUT_MS)).toBe(180);
+    expect(INTERACTIVE_ROUTE_MAX_DURATION_SECONDS).toBe(100);
+    expect(EVALUATION_ROUTE_MAX_DURATION_SECONDS).toBe(210);
+    expect(EVALUATION_ROUTE_MAX_DURATION_SECONDS).toBeLessThan(300);
 
-    const routes = [
+    const evaluationRoutes = [
       "src/app/api/onboarding/placement/route.ts",
       "src/app/api/speaking/evaluate/route.ts",
       "src/app/api/simulator/complete/route.ts",
       "src/app/api/async-lab/evaluate/route.ts",
-      "src/app/api/simulator/turn/route.ts",
       "src/app/api/exam/submit/route.ts",
+    ];
+    const interactiveRoutes = [
+      "src/app/api/simulator/turn/route.ts",
       "src/app/api/srs/review/route.ts",
     ];
 
-    for (const route of routes) {
+    for (const route of evaluationRoutes) {
       const source = fs.readFileSync(path.join(process.cwd(), route), "utf8");
       const match = source.match(/export const maxDuration = (\d+);/);
       expect(match, route).not.toBeNull();
-      expect(Number(match?.[1])).toBeGreaterThanOrEqual(
-        STRUCTURED_GENERATION_BUDGET_SECONDS
-      );
+      expect(Number(match?.[1])).toBe(EVALUATION_ROUTE_MAX_DURATION_SECONDS);
+      expect(source).toContain("timeoutMs: EVALUATION_LLM_TIMEOUT_MS");
+    }
+
+    for (const route of interactiveRoutes) {
+      const source = fs.readFileSync(path.join(process.cwd(), route), "utf8");
+      const match = source.match(/export const maxDuration = (\d+);/);
+      expect(match, route).not.toBeNull();
+      expect(Number(match?.[1])).toBe(INTERACTIVE_ROUTE_MAX_DURATION_SECONDS);
+      expect(source).toContain("timeoutMs: INTERACTIVE_LLM_TIMEOUT_MS");
+      expect(source).not.toContain("EVALUATION_LLM_TIMEOUT_MS");
     }
   });
 });

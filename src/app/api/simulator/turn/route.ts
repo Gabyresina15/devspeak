@@ -17,14 +17,17 @@ import {
 } from "@/lib/ai/guardrails";
 import { buildAdaptiveSystemPrompt, getCefrBand } from "@/lib/ai/cefr-matrix";
 import { checkAiProviderStatus, getLanguageModel } from "@/lib/ai/provider";
-import { generateStrictStructuredObject } from "@/lib/ai/structured";
+import {
+  INTERACTIVE_LLM_TIMEOUT_MS,
+  generateStrictStructuredObject,
+} from "@/lib/ai/structured";
 import { consumeUserDailyAiQuota } from "@/lib/ai/quota";
 import { persistExtractedErrorsToVault } from "@/lib/srs/vault-service";
 import { getNextCefrTarget } from "@/lib/dashboard/progression";
 import { recordEngagementEvent } from "@/lib/engagement/service";
 
-// Primary model call (35s) plus one repair retry must finish inside the function.
-export const maxDuration = 90;
+// Interactive turn keeps the short 35s model timeout, plus one repair retry and margin.
+export const maxDuration = 100;
 
 export async function POST(request: Request) {
   if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
@@ -218,6 +221,7 @@ INSTRUCTIONS:
         system,
         prompt,
         temperature: 0.35,
+        timeoutMs: INTERACTIVE_LLM_TIMEOUT_MS,
       });
     } catch (err) {
       fallbackNotice =
