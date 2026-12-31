@@ -1,7 +1,7 @@
 import {
-  generateObject,
   generateText,
   NoObjectGeneratedError,
+  Output,
   type LanguageModel,
   type LanguageModelUsage,
 } from "ai";
@@ -69,6 +69,43 @@ export function extractJsonObjectString(rawText: string): string {
   return candidate;
 }
 
+/**
+ * Local repairs that do not need another model call: markdown fences are already
+ * stripped by extractJsonObjectString, and trailing commas are removed here.
+ */
+export function repairJsonObjectString(rawText: string): string {
+  return extractJsonObjectString(rawText).replace(/,\s*([}\]])/g, "$1");
+}
+
+function parseStructuredCandidate<TSchema extends z.ZodTypeAny>(
+  rawText: string,
+  schema: TSchema
+):
+  | { success: true; data: z.infer<TSchema> }
+  | { success: false; message: string } {
+  try {
+    const parsedJson: unknown = JSON.parse(repairJsonObjectString(rawText));
+    const validated = schema.safeParse(parsedJson);
+    if (validated.success) {
+      return { success: true, data: validated.data as z.infer<TSchema> };
+    }
+    return {
+      success: false,
+      message: validated.error.issues
+        .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+        .join("; "),
+    };
+  } catch (parseError) {
+    return {
+      success: false,
+      message:
+        parseError instanceof Error
+          ? parseError.message
+          : "Malformed JSON payload.",
+    };
+  }
+}
+
 function modelIdOf(model: LanguageModel): string {
   if (typeof model === "string") {
     return model;
@@ -96,7 +133,7 @@ function usageForLog(usage: LanguageModelUsage | undefined) {
  * or response content.
  */
 export function logIncompleteModelOutput(details: {
-  phase: "generateObject" | "generateText";
+  phase: "generateText";
   model: LanguageModel;
   finishReason: string | undefined;
   usage: LanguageModelUsage | undefined;
@@ -131,7 +168,7 @@ function timeoutError(timeoutMs: number): Error {
 
 /**
  * Executes strict structured generation compatible with Meta Model API (api.meta.ai/v1).
- * 1. Primary path: native structured outputs via Vercel AI SDK `generateObject` with AbortSignal timeout.
+ * 1. Primary path: native structured outputs via Vercel AI SDK `generateText` with `Output.object()` and AbortSignal timeout.
  * 2. Resilient fallback: raw JSON generation + extraction + `schema.safeParse()`,
  *    with 1 automatic self-correction retry if format validation fails.
  *
@@ -146,26 +183,28 @@ export async function generateStrictStructuredObject<
   const timeoutMs = options.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS;
 
   try {
-    const result = await generateObject({
+    const result = await generateText({
       model: options.model,
-      schema: options.schema,
-      schemaName: options.schemaName,
+      output: Output.object({
+        schema: options.schema,
+        name: options.schemaName,
+      }),
       system: options.system,
       prompt: options.prompt,
       temperature,
       abortSignal: AbortSignal.timeout(timeoutMs),
     });
 
-    const objectText = JSON.stringify(result.object);
+    const objectText = JSON.stringify(result.output);
     logIncompleteModelOutput({
-      phase: "generateObject",
+      phase: "generateText",
       model: options.model,
       finishReason: result.finishReason,
       usage: result.usage,
       textLength: objectText.length,
     });
 
-    return result.object as z.infer<TSchema>;
+    return result.output as z.infer<TSchema>;
   } catch (primaryError) {
     if (isTimeoutError(primaryError)) {
       throw timeoutError(timeoutMs);
@@ -173,12 +212,22 @@ export async function generateStrictStructuredObject<
 
     if (NoObjectGeneratedError.isInstance(primaryError)) {
       logIncompleteModelOutput({
-        phase: "generateObject",
+        phase: "generateText",
         model: options.model,
         finishReason: primaryError.finishReason,
         usage: primaryError.usage,
         textLength: primaryError.text?.length ?? 0,
       });
+
+      if (primaryError.text) {
+        const repaired = parseStructuredCandidate(
+          primaryError.text,
+          options.schema
+        );
+        if (repaired.success) {
+          return repaired.data;
+        }
+      }
     }
 
     let lastValidationMessage =
@@ -214,24 +263,11 @@ export async function generateStrictStructuredObject<
         textLength: textResult.text.length,
       });
 
-      try {
-        const jsonString = extractJsonObjectString(textResult.text);
-        const parsedJson: unknown = JSON.parse(jsonString);
-        const validated = options.schema.safeParse(parsedJson);
-
-        if (validated.success) {
-          return validated.data as z.infer<TSchema>;
-        }
-
-        lastValidationMessage = validated.error.issues
-          .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-          .join("; ");
-      } catch (parseError) {
-        lastValidationMessage =
-          parseError instanceof Error
-            ? parseError.message
-            : "Malformed JSON payload.";
+      const repaired = parseStructuredCandidate(textResult.text, options.schema);
+      if (repaired.success) {
+        return repaired.data;
       }
+      lastValidationMessage = repaired.message;
     }
 
     throw new Error(

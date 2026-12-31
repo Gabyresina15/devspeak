@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Activity, MessageSquare, ShieldCheck, Star, Users } from "lucide-react";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  getRequestSupabase,
+  getRequestUser,
+} from "@/lib/supabase/request-cache";
 import { Progress } from "@/components/ui/progress";
 
 export const metadata: Metadata = {
@@ -54,10 +57,8 @@ const FounderPulseSchema = z.object({
 });
 
 export default async function FounderPulsePage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const supabase = await getRequestSupabase();
+  const user = await getRequestUser();
 
   if (!user) {
     redirect("/login");

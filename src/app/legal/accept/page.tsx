@@ -3,9 +3,15 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { LegalAcceptForm } from "@/components/legal/legal-accept-form";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { userHasCurrentAccountAcceptances } from "@/lib/legal/acceptance-query";
+import { materializePendingSignupConsents } from "@/lib/legal/acceptance";
+import { PENDING_LEGAL_COOKIE } from "@/lib/legal/pending-consent";
+import { cookies } from "next/headers";
+import {
+  getRequestSupabase,
+  getRequestUser,
+} from "@/lib/supabase/request-cache";
 
 export const metadata: Metadata = {
   title: "Aceptación legal",
@@ -19,16 +25,21 @@ export default async function LegalAcceptPage() {
     redirect("/login?error=unconfigured");
   }
 
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const supabase = await getRequestSupabase();
+  const user = await getRequestUser();
 
   if (!user) {
     redirect("/login?next=/legal/accept");
   }
 
-  const accepted = await userHasCurrentAccountAcceptances(supabase, user.id);
+  let accepted = await userHasCurrentAccountAcceptances(supabase, user.id);
+  if (!accepted) {
+    accepted = await materializePendingSignupConsents({
+      userId: user.id,
+      metadata: user.user_metadata,
+      cookieValue: (await cookies()).get(PENDING_LEGAL_COOKIE)?.value,
+    });
+  }
   if (accepted) {
     redirect("/dashboard");
   }

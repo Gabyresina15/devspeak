@@ -1,28 +1,30 @@
 import type { Metadata } from "next";
+import dynamic from "next/dynamic";
 import { redirect } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSpeakingDrillPrompts } from "@/lib/speaking/prompts";
-import { SpeakingWorkspace } from "@/components/speaking/speaking-workspace";
+import {
+  getRequestProfile,
+  getRequestUser,
+} from "@/lib/supabase/request-cache";
+
+const SpeakingWorkspace = dynamic(() =>
+  import("@/components/speaking/speaking-workspace").then(
+    (mod) => mod.SpeakingWorkspace
+  )
+);
 
 export const metadata: Metadata = {
   title: "Speaking & Oral Drills",
 };
 
 export default async function SpeakingPage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getRequestUser();
 
   if (!user) {
     redirect("/login");
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("cefr_level, dev_role, spanish_support_enabled, tts_speed")
-    .eq("id", user.id)
-    .maybeSingle();
+  const profile = await getRequestProfile();
 
   if (!profile?.cefr_level) {
     redirect("/onboarding");

@@ -1,28 +1,30 @@
 import type { Metadata } from "next";
+import dynamic from "next/dynamic";
 import { redirect } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getAsyncWritingTemplates } from "@/lib/async-lab/templates";
-import { AsyncWorkspace } from "@/components/async-lab/async-workspace";
+import {
+  getRequestProfile,
+  getRequestUser,
+} from "@/lib/supabase/request-cache";
+
+const AsyncWorkspace = dynamic(() =>
+  import("@/components/async-lab/async-workspace").then(
+    (mod) => mod.AsyncWorkspace
+  )
+);
 
 export const metadata: Metadata = {
   title: "Async Writing Lab",
 };
 
 export default async function AsyncLabPage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getRequestUser();
 
   if (!user) {
     redirect("/login");
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("cefr_level, dev_role, spanish_support_enabled, tts_speed")
-    .eq("id", user.id)
-    .maybeSingle();
+  const profile = await getRequestProfile();
 
   if (!profile?.cefr_level) {
     redirect("/onboarding");

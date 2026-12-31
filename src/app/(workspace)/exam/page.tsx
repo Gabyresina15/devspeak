@@ -1,29 +1,31 @@
 import type { Metadata } from "next";
+import dynamic from "next/dynamic";
 import { redirect } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { loadUserExamContext } from "@/lib/exam/eligibility-server";
 import { CEFR_PROMOTION_EXAMS, toClientExamBlueprint } from "@/lib/exam/cefr-exam";
-import { ExamWorkspace } from "@/components/exam/exam-workspace";
+import {
+  getRequestProfile,
+  getRequestSupabase,
+  getRequestUser,
+} from "@/lib/supabase/request-cache";
+
+const ExamWorkspace = dynamic(() =>
+  import("@/components/exam/exam-workspace").then((mod) => mod.ExamWorkspace)
+);
 
 export const metadata: Metadata = {
   title: "CEFR Promotion Exam",
 };
 
 export default async function ExamPage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const supabase = await getRequestSupabase();
+  const user = await getRequestUser();
 
   if (!user) {
     redirect("/login");
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("cefr_level")
-    .eq("id", user.id)
-    .maybeSingle();
+  const profile = await getRequestProfile();
 
   if (!profile?.cefr_level) {
     redirect("/onboarding");

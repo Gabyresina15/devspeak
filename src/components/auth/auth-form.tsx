@@ -20,6 +20,12 @@ import {
   accountConsentsComplete,
 } from "@/components/legal/account-consent-fields";
 import { parseLegalLocale, type LegalLocale } from "@/lib/legal/constants";
+import {
+  PENDING_LEGAL_COOKIE,
+  PENDING_LEGAL_METADATA_KEY,
+  currentAccountConsentSnapshot,
+  encodePendingLegalCookie,
+} from "@/lib/legal/pending-consent";
 import { LEGAL_CHECKBOX_COPY } from "@/lib/legal/copy";
 import { Button } from "@/components/ui/button";
 import {
@@ -138,6 +144,7 @@ export function AuthForm({ mode, supabaseConfigured }: AuthFormProps) {
             data: {
               display_name:
                 displayName.trim() || email.split("@")[0] || "Developer",
+              [PENDING_LEGAL_METADATA_KEY]: currentAccountConsentSnapshot(),
             },
           },
         });
@@ -215,6 +222,8 @@ export function AuthForm({ mode, supabaseConfigured }: AuthFormProps) {
       const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
         safeNextTarget
       )}`;
+
+      document.cookie = `${PENDING_LEGAL_COOKIE}=${encodePendingLegalCookie()}; Path=/; Max-Age=3600; SameSite=Lax`;
 
       const { error } = await supabase.auth.signInWithOAuth({
         provider,

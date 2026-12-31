@@ -1,30 +1,32 @@
 import type { Metadata } from "next";
+import dynamic from "next/dynamic";
 import { redirect } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isVaultItemDueNow } from "@/lib/srs/scheduler";
 import { interleaveDueVaultItems } from "@/lib/srs/interleaving";
-import { VaultWorkspace } from "@/components/srs/vault-workspace";
+import {
+  getRequestProfile,
+  getRequestSupabase,
+  getRequestUser,
+} from "@/lib/supabase/request-cache";
+
+const VaultWorkspace = dynamic(() =>
+  import("@/components/srs/vault-workspace").then((mod) => mod.VaultWorkspace)
+);
 
 export const metadata: Metadata = {
   title: "Error Vault & Active SRS",
 };
 
 export default async function VaultPage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const supabase = await getRequestSupabase();
+  const user = await getRequestUser();
 
   if (!user) {
     redirect("/login");
   }
 
-  const [profileRes, vaultRes, chunksRes] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("cefr_level, spanish_support_enabled, tts_speed")
-      .eq("id", user.id)
-      .maybeSingle(),
+  const [profile, vaultRes, chunksRes] = await Promise.all([
+    getRequestProfile(),
     supabase
       .from("error_vault_items")
       .select("*")
@@ -38,7 +40,6 @@ export default async function VaultPage() {
       .order("created_at", { ascending: false }),
   ]);
 
-  const profile = profileRes.data;
   if (!profile?.cefr_level) {
     redirect("/onboarding");
   }

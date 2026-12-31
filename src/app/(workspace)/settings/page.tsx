@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  getRequestProfile,
+  getRequestUser,
+} from "@/lib/supabase/request-cache";
 import { SettingsForm } from "@/components/settings/settings-form";
 
 export const metadata: Metadata = {
@@ -8,20 +11,13 @@ export const metadata: Metadata = {
 };
 
 export default async function SettingsPage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getRequestUser();
 
   if (!user) {
     redirect("/login");
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .maybeSingle();
+  const profile = await getRequestProfile();
 
   if (!profile?.cefr_level) {
     redirect("/onboarding");

@@ -8,6 +8,11 @@ import {
 } from "@/lib/legal/constants";
 import { userHasCurrentAccountAcceptances } from "@/lib/legal/acceptance-query";
 import {
+  PENDING_LEGAL_METADATA_KEY,
+  decodePendingLegalCookie,
+  pendingConsentMatchesCurrent,
+} from "@/lib/legal/pending-consent";
+import {
   createSupabaseAdminClient,
   isSupabaseAdminConfigured,
 } from "@/lib/supabase/admin";
@@ -54,6 +59,31 @@ export async function recordAccountAcceptances(userId: string): Promise<void> {
   if (!recorded) {
     throw new Error("Legal acceptances could not be verified after insert.");
   }
+}
+
+export async function materializePendingSignupConsents(params: {
+  userId: string;
+  metadata: unknown;
+  cookieValue: string | undefined;
+}): Promise<boolean> {
+  const metadataRecord =
+    params.metadata &&
+    typeof params.metadata === "object" &&
+    !Array.isArray(params.metadata)
+      ? (params.metadata as Record<string, unknown>)
+      : null;
+  const pendingFromMetadata = metadataRecord?.[PENDING_LEGAL_METADATA_KEY];
+  const pendingFromCookie = decodePendingLegalCookie(params.cookieValue);
+
+  if (
+    !pendingConsentMatchesCurrent(pendingFromMetadata) &&
+    !pendingConsentMatchesCurrent(pendingFromCookie)
+  ) {
+    return false;
+  }
+
+  await recordAccountAcceptances(params.userId);
+  return true;
 }
 
 export async function recordOrgAdminAcceptance(

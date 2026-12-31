@@ -16,6 +16,7 @@ import {
   isolateUserLinguisticSample,
 } from "@/lib/ai/guardrails";
 import { buildAdaptiveSystemPrompt, getCefrBand } from "@/lib/ai/cefr-matrix";
+import { canonicalizeScoreGroup } from "@/lib/ai/score-scale";
 import { checkAiProviderStatus, getLanguageModel } from "@/lib/ai/provider";
 import {
   EVALUATION_LLM_TIMEOUT_MS,
@@ -28,10 +29,6 @@ import { recordEngagementEvent } from "@/lib/engagement/service";
 
 // 90s model timeout, plus one repair retry, plus persistence margin. Below Vercel's 300s cap.
 export const maxDuration = 210;
-
-function clampScore(n: number): number {
-  return Math.max(0, Math.min(100, Math.round(n)));
-}
 
 export async function POST(request: Request) {
   if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
@@ -139,7 +136,8 @@ export async function POST(request: Request) {
       taskInstructions: `
 TASK: Evaluate an asynchronous written engineering artifact (${input.module} — "${scenarioTitle}") and return 3-TIER STRUCTURED FEEDBACK:
 - Tier (a) "minimalGrammarCorrection": Fix ONLY grammar, tense, preposition, and spelling errors while preserving the learner's original voice and layout.
-- Tier (b) "seniorGlobalRewrite": Rewrite the message naturally as an experienced engineer in a top global distributed team (concise, high-signal, scannable, diplomatic).
+- Tier (b) "seniorGlobalRewrite": Rewrite the message naturally as an experienced engineer in a top global distributed team (concise, high-signal, scannable, diplomatic). Do not add facts, ticket IDs, metrics, names, dates, or commitments that are not present in the learner draft.
+- Score clarityScore, grammarScore, naturalnessScore, and vocabularyScore as integers from 0 to 100. Never use a 0-10 scale.
 - Tier (c) "keyChangesExplanation": List 2 to 5 concrete high-leverage deltas explaining WHY each upgrade improves clarity, tone, or precision.
 - "workChunks": Extract 2 to 3 reusable Krashen i+1 Work Chunks calibrated at CEFR ${iPlusOneLevel} from your senior rewrite.
 ${
@@ -162,10 +160,12 @@ Extract real mistakes into "extractedErrors" using canonical snake_case patternK
 
     feedback = {
       ...rawResult,
-      clarityScore: clampScore(rawResult.clarityScore),
-      grammarScore: clampScore(rawResult.grammarScore),
-      naturalnessScore: clampScore(rawResult.naturalnessScore),
-      vocabularyScore: clampScore(rawResult.vocabularyScore),
+      ...canonicalizeScoreGroup({
+        clarityScore: rawResult.clarityScore,
+        grammarScore: rawResult.grammarScore,
+        naturalnessScore: rawResult.naturalnessScore,
+        vocabularyScore: rawResult.vocabularyScore,
+      }),
     };
   } catch (err) {
     console.error("[async-lab/evaluate] AI evaluation failed:", err);

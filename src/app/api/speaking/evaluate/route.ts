@@ -17,6 +17,7 @@ import {
   isolateUserLinguisticSample,
 } from "@/lib/ai/guardrails";
 import { buildAdaptiveSystemPrompt } from "@/lib/ai/cefr-matrix";
+import { canonicalizeScoreGroup } from "@/lib/ai/score-scale";
 import { checkAiProviderStatus, getLanguageModel } from "@/lib/ai/provider";
 import {
   EVALUATION_LLM_TIMEOUT_MS,
@@ -39,10 +40,6 @@ const SpeakingEvaluateRequestSchema = z.object({
   durationSeconds: z.number().int().min(1).max(300).nullable(),
   inputModality: z.enum(["voice", "text"]),
 });
-
-function clampScore(val: number): number {
-  return Math.max(0, Math.min(100, Math.round(val)));
-}
 
 export async function POST(request: Request) {
   if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
@@ -150,7 +147,8 @@ Focus strictly on SPOKEN communication (not stiff academic prose):
 2. Spoken grammar accuracy and elimination of filler crutches (detected ${spokenMetrics.totalFillerCount} fillers across ${spokenMetrics.wordCount} words).
 3. "naturalSpokenReformulation": Rewrite the learner's response so it sounds natural, confident, and idiomatic when spoken aloud in a remote engineering call.
 4. "pronunciationAndPacingTips": 2-4 practical stress, linking, or pronunciation tips for technical words in their response.
-5. Extract real mistakes (including category 'pronunciation_tip', 'phrasing', 'false_friend', 'grammar', 'vocabulary') into "extractedErrors" with canonical snake_case patternKey identifiers.`,
+5. Extract real mistakes (including category 'pronunciation_tip', 'phrasing', 'false_friend', 'grammar', 'vocabulary') into "extractedErrors" with canonical snake_case patternKey identifiers.
+6. Score clarityScore, grammarScore, naturalnessScore, and vocabularyScore as integers from 0 to 100. 100 is excellent. Never use a 0-10 scale.`,
     });
 
     const rawEval = await generateStrictStructuredObject({
@@ -168,12 +166,15 @@ Focus strictly on SPOKEN communication (not stiff academic prose):
       timeoutMs: EVALUATION_LLM_TIMEOUT_MS,
     });
 
+    const scaled = canonicalizeScoreGroup({
+      clarityScore: rawEval.clarityScore,
+      grammarScore: rawEval.grammarScore,
+      naturalnessScore: rawEval.naturalnessScore,
+      vocabularyScore: rawEval.vocabularyScore,
+    });
     evaluation = {
       ...rawEval,
-      clarityScore: clampScore(rawEval.clarityScore),
-      grammarScore: clampScore(rawEval.grammarScore),
-      naturalnessScore: clampScore(rawEval.naturalnessScore),
-      vocabularyScore: clampScore(rawEval.vocabularyScore),
+      ...scaled,
     };
   } catch (err) {
     console.error("[speaking/evaluate] AI evaluation failed:", err);
@@ -196,7 +197,10 @@ Focus strictly on SPOKEN communication (not stiff academic prose):
       cefr_level_at_session: profile.cefr_level,
       dev_role_at_session: profile.dev_role,
       scenario_title: scenarioTitle,
-      scenario_prompt: { promptId: input.promptId },
+      scenario_prompt: {
+        promptId: input.promptId,
+        inputModality: input.inputModality,
+      },
       status: "completed",
       clarity_score: evaluation.clarityScore,
       grammar_score: evaluation.grammarScore,

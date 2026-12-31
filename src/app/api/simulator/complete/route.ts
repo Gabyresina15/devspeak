@@ -15,6 +15,7 @@ import {
   isolateUserLinguisticSample,
 } from "@/lib/ai/guardrails";
 import { buildAdaptiveSystemPrompt } from "@/lib/ai/cefr-matrix";
+import { canonicalizeScoreGroup } from "@/lib/ai/score-scale";
 import { checkAiProviderStatus, getLanguageModel } from "@/lib/ai/provider";
 import {
   EVALUATION_LLM_TIMEOUT_MS,
@@ -26,10 +27,6 @@ import { recordEngagementEvent } from "@/lib/engagement/service";
 
 // 90s model timeout, plus one repair retry, plus persistence margin. Below Vercel's 300s cap.
 export const maxDuration = 210;
-
-function clampPercent(val: number): number {
-  return Math.max(0, Math.min(100, Math.round(val)));
-}
 
 export async function POST(request: Request) {
   if (!getSupabaseEnv().isConfigured || !isSupabaseAdminConfigured()) {
@@ -186,10 +183,12 @@ Highlight strong technical vocabulary used, provide 2-4 concrete actionable impr
 
     report = {
       ...rawReport,
-      clarityScore: clampPercent(rawReport.clarityScore),
-      grammarScore: clampPercent(rawReport.grammarScore),
-      naturalnessScore: clampPercent(rawReport.naturalnessScore),
-      vocabularyScore: clampPercent(rawReport.vocabularyScore),
+      ...canonicalizeScoreGroup({
+        clarityScore: rawReport.clarityScore,
+        grammarScore: rawReport.grammarScore,
+        naturalnessScore: rawReport.naturalnessScore,
+        vocabularyScore: rawReport.vocabularyScore,
+      }),
     };
   } catch (err) {
     console.error("[simulator/complete] AI report generation failed:", err);

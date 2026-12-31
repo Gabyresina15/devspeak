@@ -8,15 +8,27 @@ import {
   isAcceptanceExemptPath,
   isPublicPath,
 } from "@/lib/legal/paths";
+import { hasSupabaseAuthCookie } from "@/lib/supabase/auth-cookie";
+import { materializePendingSignupConsents } from "@/lib/legal/acceptance";
+import { PENDING_LEGAL_COOKIE } from "@/lib/legal/pending-consent";
 
 export async function updateSupabaseSession(request: NextRequest) {
   const { url, anonKey, isConfigured } = getSupabaseEnv();
   let supabaseResponse = NextResponse.next({ request });
 
   const pathname = request.nextUrl.pathname;
+  const authCookiePresent = hasSupabaseAuthCookie(request.cookies.getAll());
 
   // Allow health & static routes when env vars are not configured yet so local setup screen renders cleanly
   if (!isConfigured) {
+    return supabaseResponse;
+  }
+
+  // Anonymous hits on public pages and health checks do not need an Auth round trip.
+  if (
+    !authCookiePresent &&
+    (isPublicPath(pathname) || pathname === "/api/health")
+  ) {
     return supabaseResponse;
   }
 
@@ -61,7 +73,23 @@ export async function updateSupabaseSession(request: NextRequest) {
   }
 
   if (user) {
-    const accepted = await userHasCurrentAccountAcceptances(supabase, user.id);
+    const acceptanceLookupRequired =
+      !isAcceptanceExemptPath(pathname) ||
+      pathname === "/login" ||
+      pathname === "/signup";
+
+    if (!acceptanceLookupRequired) {
+      return supabaseResponse;
+    }
+
+    let accepted = await userHasCurrentAccountAcceptances(supabase, user.id);
+    if (!accepted) {
+      accepted = await materializePendingSignupConsents({
+        userId: user.id,
+        metadata: user.user_metadata,
+        cookieValue: request.cookies.get(PENDING_LEGAL_COOKIE)?.value,
+      });
+    }
 
     if (
       accepted &&

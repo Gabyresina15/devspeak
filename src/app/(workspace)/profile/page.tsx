@@ -12,8 +12,12 @@ import {
   ShieldCheck,
   Zap,
 } from "lucide-react";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  getRequestSupabase,
+  getRequestUser,
+} from "@/lib/supabase/request-cache";
 import { evaluateCefrCanDoCompetencies } from "@/lib/dashboard/progression";
+import { canonicalizeScoreGroup } from "@/lib/ai/score-scale";
 import {
   CEFR_LEVEL_META,
   DEV_ROLE_OPTIONS,
@@ -47,11 +51,14 @@ function computeAverageScore(
   if (scored.length === 0) return 0;
 
   const total = scored.reduce((acc, r) => {
+    const scaled = canonicalizeScoreGroup({
+      clarity: r.clarity_score ?? 0,
+      grammar: r.grammar_score ?? 0,
+      naturalness: r.naturalness_score ?? 0,
+      vocabulary: r.vocabulary_score ?? 0,
+    });
     const rowAvg =
-      ((r.clarity_score ?? 0) +
-        (r.grammar_score ?? 0) +
-        (r.naturalness_score ?? 0) +
-        (r.vocabulary_score ?? 0)) /
+      (scaled.clarity + scaled.grammar + scaled.naturalness + scaled.vocabulary) /
       4;
     return acc + rowAvg;
   }, 0);
@@ -60,10 +67,8 @@ function computeAverageScore(
 }
 
 export default async function ProfilePage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const supabase = await getRequestSupabase();
+  const user = await getRequestUser();
 
   if (!user) {
     redirect("/login");
@@ -77,6 +82,7 @@ export default async function ProfilePage() {
     milestonesRes,
     chunksRes,
     lessonsRes,
+    turnsRes,
   ] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).single(),
     supabase
@@ -105,6 +111,11 @@ export default async function ProfilePage() {
       .from("lesson_completions")
       .select("unit_slug, drill_score")
       .eq("user_id", user.id),
+    supabase
+      .from("session_turns")
+      .select("session_id, input_modality")
+      .eq("user_id", user.id)
+      .eq("actor", "user"),
   ]);
 
   const profile = profileRes.data;
@@ -153,6 +164,24 @@ export default async function ProfilePage() {
   const speakingSessions = sessions.filter(
     (s) => s.module === "speaking_drill"
   );
+  const voiceSessionIds = new Set(
+    (turnsRes.data ?? [])
+      .filter((turn) => turn.input_modality === "voice")
+      .map((turn) => turn.session_id)
+  );
+  const oralSpeakingSessions = speakingSessions.filter((session) => {
+    const prompt = session.scenario_prompt;
+    const storedModality =
+      prompt &&
+      typeof prompt === "object" &&
+      !Array.isArray(prompt) &&
+      "inputModality" in prompt
+        ? prompt.inputModality
+        : null;
+    return storedModality === "voice" || voiceSessionIds.has(session.id);
+  });
+  const writtenSpeakingSessions =
+    speakingSessions.length - oralSpeakingSessions.length;
 
   const masteredVaultCount = vaultItems.filter((i) => i.is_mastered).length;
   const masteredFalseFriendsCount = vaultItems.filter(
@@ -163,7 +192,7 @@ export default async function ProfilePage() {
     approvedListeningCount,
     completedStandupOrRoleplayCount: roleplaySessions.length,
     completedAsyncCount: asyncSessions.length,
-    completedSpeakingCount: speakingSessions.length,
+    completedSpeakingCount: oralSpeakingSessions.length,
     masteredOrCleanFalseFriendsCount: masteredFalseFriendsCount,
     highestRoleplayAvgScore: computeAverageScore(roleplaySessions),
   });
@@ -192,7 +221,7 @@ export default async function ProfilePage() {
     {
       label: "Speaking & Oral Delivery",
       score: computeAverageScore(speakingSessions),
-      detail: `${speakingSessions.length} timed 60s oral drill${speakingSessions.length === 1 ? "" : "s"}`,
+      detail: `${oralSpeakingSessions.length} oral drill${oralSpeakingSessions.length === 1 ? "" : "s"} • ${writtenSpeakingSessions} written submission${writtenSpeakingSessions === 1 ? "" : "s"}`,
     },
     {
       label: "Grammar & Lexical Precision",

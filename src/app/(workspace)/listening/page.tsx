@@ -1,32 +1,34 @@
 import type { Metadata } from "next";
+import dynamic from "next/dynamic";
 import { redirect } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getPublicListeningClips } from "@/lib/listening/clips";
 import {
-  ListeningWorkspace,
-  type CompletedClipRecord,
-} from "@/components/listening/listening-workspace";
+  getRequestProfile,
+  getRequestSupabase,
+  getRequestUser,
+} from "@/lib/supabase/request-cache";
+import { type CompletedClipRecord } from "@/components/listening/listening-workspace";
+
+const ListeningWorkspace = dynamic(() =>
+  import("@/components/listening/listening-workspace").then(
+    (mod) => mod.ListeningWorkspace
+  )
+);
 
 export const metadata: Metadata = {
   title: "Listening Lab",
 };
 
 export default async function ListeningPage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const supabase = await getRequestSupabase();
+  const user = await getRequestUser();
 
   if (!user) {
     redirect("/login");
   }
 
-  const [profileRes, completionsRes] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("cefr_level, spanish_support_enabled, tts_speed")
-      .eq("id", user.id)
-      .maybeSingle(),
+  const [profile, completionsRes] = await Promise.all([
+    getRequestProfile(),
     supabase
       .from("lesson_completions")
       .select("unit_slug, drill_score")
@@ -34,7 +36,6 @@ export default async function ListeningPage() {
       .like("unit_slug", "listen:%"),
   ]);
 
-  const profile = profileRes.data;
   if (!profile?.cefr_level) {
     redirect("/onboarding");
   }

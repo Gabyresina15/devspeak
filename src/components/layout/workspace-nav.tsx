@@ -28,6 +28,7 @@ import { Progress } from "@/components/ui/progress";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { FeedbackButton } from "@/components/feedback/feedback-dialog";
 import { cn } from "@/lib/utils";
+import { WEEKLY_XP_EVENT } from "@/lib/engagement/xp-events";
 
 interface WorkspaceNavProps {
   displayName: string;
@@ -80,6 +81,25 @@ export function WorkspaceNav({
 }: WorkspaceNavProps) {
   const pathname = usePathname();
   const [commandOpen, setCommandOpen] = React.useState(false);
+  const [weeklyXpOverride, setWeeklyXpOverride] = React.useState<{
+    base: number;
+    value: number;
+  } | null>(null);
+  const liveWeeklyXp =
+    weeklyXpOverride && weeklyXpOverride.base === weeklyXp
+      ? weeklyXpOverride.value
+      : weeklyXp;
+
+  React.useEffect(() => {
+    function onWeeklyXp(event: Event) {
+      const next = (event as CustomEvent<number>).detail;
+      if (typeof next === "number" && Number.isFinite(next)) {
+        setWeeklyXpOverride({ base: weeklyXp, value: next });
+      }
+    }
+    window.addEventListener(WEEKLY_XP_EVENT, onWeeklyXp);
+    return () => window.removeEventListener(WEEKLY_XP_EVENT, onWeeklyXp);
+  }, [weeklyXp]);
 
   const es = spanishSupport || cefrLevel === "A1" || cefrLevel === "A2";
   // Cap visible badge at "5+" to avoid "22 overdue" overwhelm (reviews run in 5-card rounds)
@@ -179,7 +199,7 @@ export function WorkspaceNav({
 
   const weeklyProgressPct = Math.min(
     100,
-    Math.round((weeklyXp / Math.max(1, weeklyXpGoal)) * 100)
+    Math.round((liveWeeklyXp / Math.max(1, weeklyXpGoal)) * 100)
   );
   const initials = getInitials(displayName);
 
@@ -351,7 +371,7 @@ export function WorkspaceNav({
               <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                 <span>{es ? "Meta semanal" : "Weekly XP"}</span>
                 <span className="font-mono tabular-nums">
-                  {weeklyXp}/{weeklyXpGoal}
+                  {liveWeeklyXp}/{weeklyXpGoal}
                 </span>
               </div>
               <Progress value={weeklyProgressPct} className="h-1.5" />

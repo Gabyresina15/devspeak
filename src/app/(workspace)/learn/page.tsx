@@ -1,12 +1,18 @@
 import type { Metadata } from "next";
+import dynamic from "next/dynamic";
 import { redirect } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getPublicFoundationUnits } from "@/lib/learn/curriculum";
 import { selectTopVaultItemsForRemediation } from "@/lib/learn/remediation";
 import {
-  LearnWorkspace,
-  type CompletedUnitRecord,
-} from "@/components/learn/learn-workspace";
+  getRequestProfile,
+  getRequestSupabase,
+  getRequestUser,
+} from "@/lib/supabase/request-cache";
+import { type CompletedUnitRecord } from "@/components/learn/learn-workspace";
+
+const LearnWorkspace = dynamic(() =>
+  import("@/components/learn/learn-workspace").then((mod) => mod.LearnWorkspace)
+);
 
 export const metadata: Metadata = {
   title: "Guided Learning Path",
@@ -17,22 +23,16 @@ export default async function LearnPage({
 }: {
   searchParams: Promise<{ unit?: string }>;
 }) {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const supabase = await getRequestSupabase();
+  const user = await getRequestUser();
 
   if (!user) {
     redirect("/login");
   }
 
-  const [profileRes, completionsRes, vaultRes, resolvedQuery] =
+  const [profile, completionsRes, vaultRes, resolvedQuery] =
     await Promise.all([
-      supabase
-        .from("profiles")
-        .select("cefr_level, dev_role, spanish_support_enabled, tts_speed")
-        .eq("id", user.id)
-        .maybeSingle(),
+      getRequestProfile(),
       supabase
         .from("lesson_completions")
         .select("unit_slug, drill_score, attempts_count")
@@ -49,7 +49,6 @@ export default async function LearnPage({
       searchParams,
     ]);
 
-  const profile = profileRes.data;
   if (!profile?.cefr_level) {
     redirect("/onboarding");
   }

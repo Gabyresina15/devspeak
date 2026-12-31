@@ -38,6 +38,8 @@ import { SecretSafetyNotice } from "@/components/security/secret-safety-notice";
 import { WorkContextPasteNotice } from "@/components/security/work-context-paste-notice";
 import { TtsPlayButton } from "@/components/speech/tts-play-button";
 import { VoiceInputButton } from "@/components/speech/voice-input-button";
+import { AiWaitStatus } from "@/components/ui/ai-wait-status";
+import { publishWeeklyXp } from "@/lib/engagement/xp-events";
 import {
   browserSpeechProvider,
   useBrowserSpeechCapabilities,
@@ -285,6 +287,7 @@ export function SimulatorWorkspace({
       setUnlockedHintTier(0);
       if (payload.reward) {
         setLatestReward(payload.reward);
+        publishWeeklyXp(payload.reward.weeklyXp);
       }
       setDraftMessage("");
       setDraftCapturedViaVoice(false);
@@ -352,6 +355,7 @@ export function SimulatorWorkspace({
       setSessionReport(payload.report);
       if (payload.reward) {
         setLatestReward(payload.reward);
+        publishWeeklyXp(payload.reward.weeklyXp);
       }
       router.refresh();
     } catch (err) {
@@ -949,6 +953,14 @@ export function SimulatorWorkspace({
                 )}
               </Button>
             </div>
+            <AiWaitStatus
+              active={sendingTurn}
+              label="Waiting for the interlocutor."
+            />
+            <AiWaitStatus
+              active={completingSession}
+              label="Scoring this session."
+            />
           </div>
         </form>
 

@@ -22,6 +22,7 @@ import {
   IMMUTABLE_SECURITY_GUARDRAIL,
   isolateUserLinguisticSample,
 } from "@/lib/ai/guardrails";
+import { canonicalizeScoreGroup } from "@/lib/ai/score-scale";
 import { checkAiProviderStatus, getLanguageModel } from "@/lib/ai/provider";
 import {
   EVALUATION_LLM_TIMEOUT_MS,
@@ -55,10 +56,6 @@ const ExamSubmitSchema = z.object({
   speakingModality: z.enum(["voice", "text"]),
   speakingDurationSeconds: z.number().int().min(1).max(300).nullable(),
 });
-
-function clampScore(value: number): number {
-  return Math.max(0, Math.min(100, Math.round(value)));
-}
 
 function countWords(text: string): number {
   return text
@@ -249,16 +246,18 @@ export async function POST(request: Request) {
 
     productiveEval = {
       ...rawEval,
-      writingScore: clampScore(rawEval.writingScore),
-      writingTaskAchievement: clampScore(rawEval.writingTaskAchievement),
-      writingGrammarAccuracy: clampScore(rawEval.writingGrammarAccuracy),
-      writingLexicalRange: clampScore(rawEval.writingLexicalRange),
-      writingCoherence: clampScore(rawEval.writingCoherence),
-      speakingScore: clampScore(rawEval.speakingScore),
-      speakingFluency: clampScore(rawEval.speakingFluency),
-      speakingGrammar: clampScore(rawEval.speakingGrammar),
-      speakingNaturalness: clampScore(rawEval.speakingNaturalness),
-      speakingTaskFulfillment: clampScore(rawEval.speakingTaskFulfillment),
+      ...canonicalizeScoreGroup({
+        writingScore: rawEval.writingScore,
+        writingTaskAchievement: rawEval.writingTaskAchievement,
+        writingGrammarAccuracy: rawEval.writingGrammarAccuracy,
+        writingLexicalRange: rawEval.writingLexicalRange,
+        writingCoherence: rawEval.writingCoherence,
+        speakingScore: rawEval.speakingScore,
+        speakingFluency: rawEval.speakingFluency,
+        speakingGrammar: rawEval.speakingGrammar,
+        speakingNaturalness: rawEval.speakingNaturalness,
+        speakingTaskFulfillment: rawEval.speakingTaskFulfillment,
+      }),
     };
   } catch (err) {
     console.error("[exam/submit] AI evaluation failed:", err);

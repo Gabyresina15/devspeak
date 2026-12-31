@@ -1,8 +1,17 @@
 import type { Metadata } from "next";
+import dynamic from "next/dynamic";
 import { redirect } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSimulatorScenarios } from "@/lib/simulator/scenarios";
-import { SimulatorWorkspace } from "@/components/simulator/simulator-workspace";
+import {
+  getRequestProfile,
+  getRequestUser,
+} from "@/lib/supabase/request-cache";
+
+const SimulatorWorkspace = dynamic(() =>
+  import("@/components/simulator/simulator-workspace").then(
+    (mod) => mod.SimulatorWorkspace
+  )
+);
 
 export const metadata: Metadata = {
   title: "Remote Work Simulator",
@@ -13,21 +22,14 @@ export default async function SimulatorPage({
 }: {
   searchParams: Promise<{ scenario?: string }>;
 }) {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getRequestUser();
 
   if (!user) {
     redirect("/login");
   }
 
-  const [{ data: profile }, resolvedSearch] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("cefr_level, dev_role, spanish_support_enabled, tts_speed")
-      .eq("id", user.id)
-      .maybeSingle(),
+  const [profile, resolvedSearch] = await Promise.all([
+    getRequestProfile(),
     searchParams,
   ]);
 

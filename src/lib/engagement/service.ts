@@ -200,10 +200,7 @@ export async function recordEngagementEvent(params: {
             (simSessionsRes.count ?? 0) +
             (params.action === "simulator_complete" ? 1 : 0),
           passedFalseFriendReview: Boolean(params.passedFalseFriend),
-          usedVoiceOrCompletedSpeaking:
-            Boolean(params.usedVoice) ||
-            params.action === "speaking_evaluate" ||
-            params.action === "speaking_shadowing",
+          usedVoiceOrCompletedSpeaking: Boolean(params.usedVoice),
           totalSrsReviewsCompleted: srsReviewsCountRes.count ?? 0,
           masteredVaultItemsCount: masteredCountRes.count ?? 0,
           currentStreak: streakUpdate.currentStreak,

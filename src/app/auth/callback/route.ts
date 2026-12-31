@@ -3,6 +3,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { sanitizeNextPath } from "@/lib/auth/redirect";
 import { userHasCurrentAccountAcceptances } from "@/lib/legal/acceptance-query";
+import { materializePendingSignupConsents } from "@/lib/legal/acceptance";
+import { PENDING_LEGAL_COOKIE } from "@/lib/legal/pending-consent";
 import { LEGAL_ACCEPT_PATH } from "@/lib/legal/constants";
 
 function loginError(
@@ -67,7 +69,14 @@ export async function GET(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (user) {
-    const accepted = await userHasCurrentAccountAcceptances(supabase, user.id);
+    let accepted = await userHasCurrentAccountAcceptances(supabase, user.id);
+    if (!accepted) {
+      accepted = await materializePendingSignupConsents({
+        userId: user.id,
+        metadata: user.user_metadata,
+        cookieValue: request.cookies.get(PENDING_LEGAL_COOKIE)?.value,
+      });
+    }
     if (!accepted) {
       const acceptUrl = new URL(LEGAL_ACCEPT_PATH, request.url);
       acceptUrl.searchParams.set("next", safeNext);

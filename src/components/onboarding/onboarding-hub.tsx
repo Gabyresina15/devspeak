@@ -42,6 +42,7 @@ import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { AiWaitStatus } from "@/components/ui/ai-wait-status";
 import { SecretSafetyNotice } from "@/components/security/secret-safety-notice";
 
 interface PlacementResultPayload {
@@ -692,6 +693,12 @@ export function OnboardingHub({
                     </Button>
                   )}
                 </CardFooter>
+                <div className="px-6 pb-4">
+                  <AiWaitStatus
+                    active={placementSubmitting}
+                    label="Evaluating your CEFR placement."
+                  />
+                </div>
               </Card>
             </TabsContent>
 

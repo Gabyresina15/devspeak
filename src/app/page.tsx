@@ -16,8 +16,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { cookies } from "next/headers";
 import { getSupabaseEnv } from "@/lib/supabase/env";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { hasSupabaseAuthCookie } from "@/lib/supabase/auth-cookie";
+import { getRequestUser } from "@/lib/supabase/request-cache";
 import { PedagogicalPreview } from "@/components/landing/pedagogical-preview";
 
 const GITHUB_REPO_URL = "https://github.com/Gabyresina15/devspeak";
@@ -26,11 +28,8 @@ export default async function LandingPage() {
   const { isConfigured } = getSupabaseEnv();
   let isAuthenticated = false;
 
-  if (isConfigured) {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+  if (isConfigured && hasSupabaseAuthCookie((await cookies()).getAll())) {
+    const user = await getRequestUser();
     isAuthenticated = Boolean(user);
   }
 

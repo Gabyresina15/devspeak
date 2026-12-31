@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  getRequestProfile,
+  getRequestSupabase,
+  getRequestUser,
+} from "@/lib/supabase/request-cache";
 import {
   TeamReportPayloadSchema,
   type TeamReportPayload,
@@ -31,10 +35,8 @@ export default async function TeamPage({
 }: {
   searchParams: Promise<{ org?: string }>;
 }) {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const supabase = await getRequestSupabase();
+  const user = await getRequestUser();
 
   if (!user) {
     redirect("/login");
@@ -42,12 +44,8 @@ export default async function TeamPage({
 
   const params = await searchParams;
 
-  const [profileRes, membershipsRes, orgsRes] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("cefr_level, spanish_support_enabled")
-      .eq("id", user.id)
-      .maybeSingle(),
+  const [profile, membershipsRes, orgsRes] = await Promise.all([
+    getRequestProfile(),
     supabase
       .from("organization_members")
       .select("organization_id, role")
@@ -55,7 +53,6 @@ export default async function TeamPage({
     supabase.from("organizations").select("id, name"),
   ]);
 
-  const profile = profileRes.data;
   if (!profile?.cefr_level) {
     redirect("/onboarding");
   }

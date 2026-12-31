@@ -11,7 +11,11 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  getRequestProfile,
+  getRequestSupabase,
+  getRequestUser,
+} from "@/lib/supabase/request-cache";
 import { isVaultItemDueNow } from "@/lib/srs/scheduler";
 import {
   buildDailyMission,
@@ -47,10 +51,8 @@ const MODULE_LABELS: Record<ModuleType, string> = {
 };
 
 export default async function DashboardPage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const supabase = await getRequestSupabase();
+  const user = await getRequestUser();
 
   if (!user) {
     redirect("/login");
@@ -60,17 +62,21 @@ export default async function DashboardPage() {
   const todayIso = nowIso.slice(0, 10);
   const todayStartIso = `${todayIso}T00:00:00.000Z`;
 
-  const [profileRes, allVaultRes, sessionsRes, srsTodayRes, lessonsRes] =
+  const [profile, allVaultRes, sessionsRes, srsTodayRes, lessonsRes] =
     await Promise.all([
-      supabase.from("profiles").select("*").eq("id", user.id).single(),
+      getRequestProfile(),
       supabase
         .from("error_vault_items")
-        .select("*")
+        .select(
+          "id, pattern_key, category, original_phrase, corrected_phrase, recurrence_count, next_review_at, is_mastered, source_session_id"
+        )
         .eq("user_id", user.id)
         .order("recurrence_count", { ascending: false }),
       supabase
         .from("practice_sessions")
-        .select("*")
+        .select(
+          "id, module, cefr_level_at_session, scenario_title, clarity_score, grammar_score, naturalness_score, vocabulary_score, duration_seconds, completed_at, created_at, evaluation_report"
+        )
         .eq("user_id", user.id)
         .eq("status", "completed")
         .order("completed_at", { ascending: false })
@@ -86,7 +92,6 @@ export default async function DashboardPage() {
         .eq("user_id", user.id),
     ]);
 
-  const profile = profileRes.data;
   if (!profile || !profile.cefr_level) {
     redirect("/onboarding");
   }

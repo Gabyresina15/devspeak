@@ -244,10 +244,18 @@ export const LlmAsyncWritingFeedbackSchema = z.object({
   toneAndImpactSummary: z
     .string()
     .describe("1-2 sentence assessment of tone, clarity, and reader impact."),
-  clarityScore: z.number(),
-  grammarScore: z.number(),
-  naturalnessScore: z.number(),
-  vocabularyScore: z.number(),
+  clarityScore: z
+    .number()
+    .describe("Integer 0-100 for communication clarity. Never use a 0-10 scale."),
+  grammarScore: z
+    .number()
+    .describe("Integer 0-100 for grammatical accuracy. Never use a 0-10 scale."),
+  naturalnessScore: z
+    .number()
+    .describe("Integer 0-100 for naturalness. Never use a 0-10 scale."),
+  vocabularyScore: z
+    .number()
+    .describe("Integer 0-100 for vocabulary. Never use a 0-10 scale."),
   workChunks: z
     .array(LlmWorkChunkSchema)
     .describe("2 to 3 reusable i+1 lexical Work Chunks extracted from the senior rewrite."),
@@ -261,10 +269,18 @@ export type LlmAsyncWritingFeedback = z.infer<
 
 // 6. Speaking / Oral Transcription Evaluation (Smart tier: muse-spark-1.3)
 export const LlmSpeakingEvaluationSchema = z.object({
-  clarityScore: z.number(),
-  grammarScore: z.number(),
-  naturalnessScore: z.number(),
-  vocabularyScore: z.number(),
+  clarityScore: z
+    .number()
+    .describe("Integer 0-100 for spoken clarity. Never use a 0-10 scale."),
+  grammarScore: z
+    .number()
+    .describe("Integer 0-100 for spoken grammar. Never use a 0-10 scale."),
+  naturalnessScore: z
+    .number()
+    .describe("Integer 0-100 for spoken naturalness and fluency. Never use a 0-10 scale."),
+  vocabularyScore: z
+    .number()
+    .describe("Integer 0-100 for spoken vocabulary. Never use a 0-10 scale."),
   ideaStructureFeedback: z
     .string()
     .describe(

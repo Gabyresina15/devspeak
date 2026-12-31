@@ -1,6 +1,10 @@
 import { redirect } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseEnv } from "@/lib/supabase/env";
+import {
+  getRequestProfile,
+  getRequestSupabase,
+  getRequestUser,
+} from "@/lib/supabase/request-cache";
 import { WorkspaceNav } from "@/components/layout/workspace-nav";
 
 export default async function WorkspaceLayout({
@@ -14,10 +18,8 @@ export default async function WorkspaceLayout({
     redirect("/login?error=unconfigured");
   }
 
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const supabase = await getRequestSupabase();
+  const user = await getRequestUser();
 
   if (!user) {
     redirect("/login");
@@ -25,8 +27,8 @@ export default async function WorkspaceLayout({
 
   const nowIso = new Date().toISOString();
 
-  const [profileRes, dueCountRes, founderRes] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+  const [profile, dueCountRes, founderRes] = await Promise.all([
+    getRequestProfile(),
     supabase
       .from("error_vault_items")
       .select("id", { count: "exact", head: true })
@@ -39,8 +41,6 @@ export default async function WorkspaceLayout({
       .eq("user_id", user.id)
       .maybeSingle(),
   ]);
-
-  const profile = profileRes.data;
   if (!profile || !profile.onboarding_completed || !profile.cefr_level) {
     redirect("/onboarding");
   }

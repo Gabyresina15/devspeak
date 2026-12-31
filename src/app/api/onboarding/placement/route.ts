@@ -16,6 +16,7 @@ import {
   scoreObjectivePlacementItems,
 } from "@/lib/onboarding/placement-items";
 import { isolateUserLinguisticSample } from "@/lib/ai/guardrails";
+import { canonicalizeScoreGroup } from "@/lib/ai/score-scale";
 import { checkAiProviderStatus, getLanguageModel } from "@/lib/ai/provider";
 import {
   EVALUATION_LLM_TIMEOUT_MS,
@@ -181,15 +182,11 @@ export async function POST(request: Request) {
     evaluation = {
       ...rawEval,
       assignedLevel: reconciledLevel,
-      writingScore: Math.max(0, Math.min(100, Math.round(rawEval.writingScore))),
-      grammarAccuracyScore: Math.max(
-        0,
-        Math.min(100, Math.round(rawEval.grammarAccuracyScore))
-      ),
-      technicalClarityScore: Math.max(
-        0,
-        Math.min(100, Math.round(rawEval.technicalClarityScore))
-      ),
+      ...canonicalizeScoreGroup({
+        writingScore: rawEval.writingScore,
+        grammarAccuracyScore: rawEval.grammarAccuracyScore,
+        technicalClarityScore: rawEval.technicalClarityScore,
+      }),
     };
   } catch (aiError) {
     console.error("[onboarding/placement] AI evaluation failed:", aiError);

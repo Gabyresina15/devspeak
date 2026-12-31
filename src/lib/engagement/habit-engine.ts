@@ -258,7 +258,7 @@ export const TECHNICAL_MILESTONES: readonly TechnicalMilestoneMeta[] = [
     key: "voice_unlocked",
     title: "Voice Unlocked",
     criteria:
-      "Complete an oral Speaking Drill or dictate a live Simulator turn via voice.",
+      "Dictate a Speaking Drill, shadowing attempt, or Simulator turn with the microphone.",
     categoryLabel: "Oral Fluency",
   },
   {

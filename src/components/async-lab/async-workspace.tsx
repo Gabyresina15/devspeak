@@ -25,6 +25,8 @@ import { ActiveSelfRepairCard } from "@/components/pedagogy/active-self-repair-c
 import { WorkChunksPanel } from "@/components/pedagogy/work-chunks-panel";
 import { RewardToast } from "@/components/pedagogy/reward-toast";
 import { Button } from "@/components/ui/button";
+import { AiWaitStatus } from "@/components/ui/ai-wait-status";
+import { publishWeeklyXp } from "@/lib/engagement/xp-events";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { SecretSafetyNotice } from "@/components/security/secret-safety-notice";
@@ -143,6 +145,9 @@ export function AsyncWorkspace({
       setSavedErrors(payload.savedErrors ?? []);
       setLatestReward(payload.reward ?? null);
       setFallbackNotice(payload.fallbackNotice ?? null);
+      if (payload.reward) {
+        publishWeeklyXp(payload.reward.weeklyXp);
+      }
       router.refresh();
     } catch (err) {
       setErrorMsg(
@@ -335,6 +340,10 @@ export function AsyncWorkspace({
                 )}
               </Button>
             </div>
+            <AiWaitStatus
+              active={submitting}
+              label="Analyzing your draft."
+            />
           </div>
         </form>
 
