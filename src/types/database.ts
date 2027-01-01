@@ -834,6 +834,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      get_dashboard_home: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
       create_organization_invitation: {
         Args: {
           p_organization_id: string;

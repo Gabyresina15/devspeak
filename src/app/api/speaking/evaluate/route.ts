@@ -284,12 +284,19 @@ Focus strictly on SPOKEN communication (not stiff academic prose):
     );
   }
 
-  const reward = await recordEngagementEvent({
+  const engagement = await recordEngagementEvent({
     supabase,
     userId: user.id,
     action: "speaking_evaluate",
     usedVoice: input.inputModality === "voice",
   });
+  const reward = {
+    ...engagement,
+    bonusLabel:
+      input.inputModality === "voice"
+        ? "Oral Delivery Evaluated"
+        : "Written Response Evaluated",
+  };
 
   return NextResponse.json({
     evaluation,

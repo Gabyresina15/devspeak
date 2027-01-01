@@ -44,7 +44,7 @@ import { VoiceInputButton } from "@/components/speech/voice-input-button";
 import { RewardToast } from "@/components/pedagogy/reward-toast";
 import { Button } from "@/components/ui/button";
 import { AiWaitStatus } from "@/components/ui/ai-wait-status";
-import { publishWeeklyXp } from "@/lib/engagement/xp-events";
+import { publishEngagementNav } from "@/lib/engagement/xp-events";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -371,7 +371,10 @@ export function SpeakingWorkspace({
       setLatestReward(payload.reward ?? null);
       setFallbackNotice(payload.fallbackNotice ?? null);
       if (payload.reward) {
-        publishWeeklyXp(payload.reward.weeklyXp);
+        publishEngagementNav({
+          weeklyXp: payload.reward.weeklyXp,
+          currentStreak: payload.reward.currentStreak,
+        });
       }
       router.refresh();
     } catch (err) {
@@ -726,7 +729,11 @@ export function SpeakingWorkspace({
             </div>
             <AiWaitStatus
               active={submitting}
-              label="Evaluating your spoken delivery."
+              label={
+                usedVoiceCapture
+                  ? "Evaluating your spoken delivery."
+                  : "Evaluating your written response."
+              }
             />
           </div>
 

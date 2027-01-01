@@ -18,13 +18,13 @@ export default async function WorkspaceLayout({
     redirect("/login?error=unconfigured");
   }
 
-  const supabase = await getRequestSupabase();
   const user = await getRequestUser();
 
   if (!user) {
     redirect("/login");
   }
 
+  const supabase = await getRequestSupabase();
   const nowIso = new Date().toISOString();
 
   const [profile, dueCountRes, founderRes] = await Promise.all([

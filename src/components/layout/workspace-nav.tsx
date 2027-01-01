@@ -28,7 +28,7 @@ import { Progress } from "@/components/ui/progress";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { FeedbackButton } from "@/components/feedback/feedback-dialog";
 import { cn } from "@/lib/utils";
-import { WEEKLY_XP_EVENT } from "@/lib/engagement/xp-events";
+import { STREAK_EVENT, WEEKLY_XP_EVENT } from "@/lib/engagement/xp-events";
 
 interface WorkspaceNavProps {
   displayName: string;
@@ -89,6 +89,14 @@ export function WorkspaceNav({
     weeklyXpOverride && weeklyXpOverride.base === weeklyXp
       ? weeklyXpOverride.value
       : weeklyXp;
+  const [streakOverride, setStreakOverride] = React.useState<{
+    base: number;
+    value: number;
+  } | null>(null);
+  const liveStreak =
+    streakOverride && streakOverride.base === currentStreak
+      ? streakOverride.value
+      : currentStreak;
 
   React.useEffect(() => {
     function onWeeklyXp(event: Event) {
@@ -97,9 +105,19 @@ export function WorkspaceNav({
         setWeeklyXpOverride({ base: weeklyXp, value: next });
       }
     }
+    function onStreak(event: Event) {
+      const next = (event as CustomEvent<number>).detail;
+      if (typeof next === "number" && Number.isFinite(next)) {
+        setStreakOverride({ base: currentStreak, value: next });
+      }
+    }
     window.addEventListener(WEEKLY_XP_EVENT, onWeeklyXp);
-    return () => window.removeEventListener(WEEKLY_XP_EVENT, onWeeklyXp);
-  }, [weeklyXp]);
+    window.addEventListener(STREAK_EVENT, onStreak);
+    return () => {
+      window.removeEventListener(WEEKLY_XP_EVENT, onWeeklyXp);
+      window.removeEventListener(STREAK_EVENT, onStreak);
+    };
+  }, [weeklyXp, currentStreak]);
 
   const es = spanishSupport || cefrLevel === "A1" || cefrLevel === "A2";
   // Cap visible badge at "5+" to avoid "22 overdue" overwhelm (reviews run in 5-card rounds)
@@ -338,12 +356,12 @@ export function WorkspaceNav({
                 <Flame
                   className={cn(
                     "h-3.5 w-3.5",
-                    currentStreak > 0
+                    liveStreak > 0
                       ? "text-amber-400"
                       : "text-muted-foreground"
                   )}
                 />
-                {currentStreak}d
+                {liveStreak}d
                 <ShieldCheck
                   className={cn(
                     "h-3.5 w-3.5",
@@ -462,7 +480,7 @@ export function WorkspaceNav({
             className="inline-flex items-center gap-1 font-mono text-xs tabular-nums"
           >
             <Flame className="h-3.5 w-3.5 text-amber-400" />
-            <span>{currentStreak}d</span>
+            <span>{liveStreak}d</span>
           </Link>
 
           <Link

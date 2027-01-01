@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -13,22 +14,17 @@ import {
 } from "lucide-react";
 import {
   getRequestProfile,
-  getRequestSupabase,
   getRequestUser,
 } from "@/lib/supabase/request-cache";
-import { isVaultItemDueNow } from "@/lib/srs/scheduler";
+import { getDashboardHome } from "@/lib/dashboard/home";
 import {
   buildDailyMission,
   buildMinimumViableRescuePlan,
   calculateCefrReadiness,
 } from "@/lib/dashboard/progression";
-import type { ModuleType } from "@/types/database";
 import { DEV_ROLE_OPTIONS } from "@/lib/validations/domain";
-import { FOUNDATION_UNITS } from "@/lib/learn/curriculum";
-import {
-  SessionHistoryList,
-  type SessionHistoryEntry,
-} from "@/components/dashboard/session-history-list";
+import { FOUNDATION_UNIT_INDEX } from "@/lib/learn/unit-index";
+import { DashboardHistory } from "@/components/dashboard/dashboard-history";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 
@@ -36,61 +32,19 @@ export const metadata: Metadata = {
   title: "Today",
 };
 
-const MODULE_LABELS: Record<ModuleType, string> = {
-  standup: "Daily Standup",
-  pr_review: "PR Code Defense",
-  pair_bug_triage: "Pair Bug Triage",
-  interview_hr: "HR Screening",
-  interview_star: "Behavioral STAR",
-  interview_system_design: "System Design Interview",
-  async_slack: "Async Slack",
-  async_pr: "Async PR Description",
-  async_ticket: "Async Ticket",
-  async_rfc: "Async Mini-RFC",
-  speaking_drill: "Speaking 60s Drill",
-};
-
 export default async function DashboardPage() {
-  const supabase = await getRequestSupabase();
   const user = await getRequestUser();
 
   if (!user) {
     redirect("/login");
   }
 
-  const nowIso = new Date().toISOString();
-  const todayIso = nowIso.slice(0, 10);
-  const todayStartIso = `${todayIso}T00:00:00.000Z`;
+  const todayIso = new Date().toISOString().slice(0, 10);
 
-  const [profile, allVaultRes, sessionsRes, srsTodayRes, lessonsRes] =
-    await Promise.all([
-      getRequestProfile(),
-      supabase
-        .from("error_vault_items")
-        .select(
-          "id, pattern_key, category, original_phrase, corrected_phrase, recurrence_count, next_review_at, is_mastered, source_session_id"
-        )
-        .eq("user_id", user.id)
-        .order("recurrence_count", { ascending: false }),
-      supabase
-        .from("practice_sessions")
-        .select(
-          "id, module, cefr_level_at_session, scenario_title, clarity_score, grammar_score, naturalness_score, vocabulary_score, duration_seconds, completed_at, created_at, evaluation_report"
-        )
-        .eq("user_id", user.id)
-        .eq("status", "completed")
-        .order("completed_at", { ascending: false })
-        .limit(10),
-      supabase
-        .from("srs_review_logs")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", user.id)
-        .gte("reviewed_at", todayStartIso),
-      supabase
-        .from("lesson_completions")
-        .select("unit_slug")
-        .eq("user_id", user.id),
-    ]);
+  const [profile, home] = await Promise.all([
+    getRequestProfile(),
+    getDashboardHome(),
+  ]);
 
   if (!profile || !profile.cefr_level) {
     redirect("/onboarding");
@@ -99,32 +53,26 @@ export default async function DashboardPage() {
   const isBeginner = profile.cefr_level === "A1" || profile.cefr_level === "A2";
   const es = profile.spanish_support_enabled || isBeginner;
 
-  const completedUnitSlugs = new Set(
-    (lessonsRes.data ?? [])
-      .map((r) => r.unit_slug)
-      .filter((slug) => !slug.startsWith("listen:"))
-  );
+  const completedUnitSlugs = new Set(home.completedUnitSlugs);
   const nextFoundationUnit =
-    FOUNDATION_UNITS.find(
+    FOUNDATION_UNIT_INDEX.find(
       (u) =>
         !completedUnitSlugs.has(u.slug) && u.cefrBand === profile.cefr_level
     ) ??
     (isBeginner
-      ? (FOUNDATION_UNITS.find((u) => !completedUnitSlugs.has(u.slug)) ?? null)
+      ? (FOUNDATION_UNIT_INDEX.find((u) => !completedUnitSlugs.has(u.slug)) ??
+        null)
       : null);
 
   const roleLabel =
     DEV_ROLE_OPTIONS.find((r) => r.value === profile.dev_role)?.label ??
     "Full-Stack";
 
-  const vaultItems = allVaultRes.data ?? [];
-  const completedSessions = sessionsRes.data ?? [];
-  const reviewedSrsTodayCount = srsTodayRes.count ?? 0;
+  const completedSessions = home.recentSessions;
+  const reviewedSrsTodayCount = home.reviewedSrsTodayCount;
 
-  const dueSrsCount = vaultItems.filter((item) =>
-    isVaultItemDueNow(item.next_review_at, item.is_mastered)
-  ).length;
-  const masteredCount = vaultItems.filter((item) => item.is_mastered).length;
+  const dueSrsCount = home.dueSrsCount;
+  const masteredCount = home.masteredCount;
   const quickBatchSize = Math.min(5, dueSrsCount);
 
   const todaysSessions = completedSessions.filter((s) =>
@@ -139,7 +87,7 @@ export default async function DashboardPage() {
 
   const dailyMission = buildDailyMission({
     dueSrsCount,
-    totalVaultCount: vaultItems.length,
+    totalVaultCount: home.vaultCount,
     reviewedSrsTodayCount,
     completedCoreSessionsTodayCount,
     completedSpeakingTodayCount,
@@ -170,7 +118,7 @@ export default async function DashboardPage() {
     currentLevel: profile.cefr_level,
     completedSessionsCount: completedSessions.length,
     averageSessionScore,
-    totalVaultCount: vaultItems.length,
+    totalVaultCount: home.vaultCount,
     masteredVaultCount: masteredCount,
   });
 
@@ -338,33 +286,6 @@ export default async function DashboardPage() {
   const simpleDoneCount = simpleDailySteps.filter((s) => s.done).length;
   const simpleProgressPct = Math.round((simpleDoneCount / 3) * 100);
 
-  const historyEntries: SessionHistoryEntry[] = completedSessions
-    .slice(0, 6)
-    .map((session) => ({
-      id: session.id,
-      module: session.module,
-      moduleLabel: MODULE_LABELS[session.module],
-      cefrLevelAtSession: session.cefr_level_at_session,
-      scenarioTitle: session.scenario_title,
-      clarityScore: session.clarity_score,
-      grammarScore: session.grammar_score,
-      naturalnessScore: session.naturalness_score,
-      vocabularyScore: session.vocabulary_score,
-      durationSeconds: session.duration_seconds,
-      completedAt: session.completed_at ?? session.created_at,
-      evaluationReport: session.evaluation_report,
-      linkedErrors: vaultItems
-        .filter((v) => v.source_session_id === session.id)
-        .map((v) => ({
-          id: v.id,
-          patternKey: v.pattern_key,
-          category: v.category,
-          originalPhrase: v.original_phrase,
-          correctedPhrase: v.corrected_phrase,
-          recurrenceCount: v.recurrence_count,
-        })),
-    }));
-
   const freezeAvailable = profile.streak_freeze_available ?? true;
   const practicedToday =
     profile.last_practice_date === todayIso ||
@@ -470,7 +391,7 @@ export default async function DashboardPage() {
             {es ? "Curso guiado" : "Guided Units"}
           </span>
           <p className="mt-1 font-mono text-xl font-semibold tabular-nums sm:text-2xl">
-            {completedUnitSlugs.size}/{FOUNDATION_UNITS.length}
+            {completedUnitSlugs.size}/{FOUNDATION_UNIT_INDEX.length}
           </p>
           <p className="text-[11px] text-muted-foreground">
             {es ? "completadas" : "completed"}
@@ -594,30 +515,19 @@ export default async function DashboardPage() {
         )}
       </section>
 
-      {/* Collapsible Recent Sessions (Out of the Way Until Wanted) */}
-      {historyEntries.length > 0 && (
-        <details className="group border-t border-border/45 pt-4">
-          <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-muted-foreground hover:text-foreground">
-            <span>
-              {es
-                ? `Ver tus últimas ${historyEntries.length} prácticas y reportes`
-                : `View your last ${historyEntries.length} completed sessions & reports`}
-            </span>
-            <span className="font-mono text-[11px] text-primary group-open:hidden">
-              {es ? "Mostrar" : "Expand"}
-            </span>
-            <span className="hidden font-mono text-[11px] text-primary group-open:inline">
-              {es ? "Ocultar" : "Hide"}
-            </span>
-          </summary>
-          <div className="mt-4">
-            <SessionHistoryList
-              sessions={historyEntries}
-              ttsSpeed={Number(profile.tts_speed)}
-            />
-          </div>
-        </details>
-      )}
+      <Suspense
+        fallback={
+          <div
+            className="h-10 animate-pulse rounded-md bg-white/[0.03]"
+            aria-hidden="true"
+          />
+        }
+      >
+        <DashboardHistory
+          spanishSupport={es}
+          ttsSpeed={Number(profile.tts_speed)}
+        />
+      </Suspense>
     </div>
   );
 }

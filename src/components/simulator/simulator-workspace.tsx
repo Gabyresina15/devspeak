@@ -39,7 +39,7 @@ import { WorkContextPasteNotice } from "@/components/security/work-context-paste
 import { TtsPlayButton } from "@/components/speech/tts-play-button";
 import { VoiceInputButton } from "@/components/speech/voice-input-button";
 import { AiWaitStatus } from "@/components/ui/ai-wait-status";
-import { publishWeeklyXp } from "@/lib/engagement/xp-events";
+import { publishEngagementNav } from "@/lib/engagement/xp-events";
 import {
   browserSpeechProvider,
   useBrowserSpeechCapabilities,
@@ -287,7 +287,10 @@ export function SimulatorWorkspace({
       setUnlockedHintTier(0);
       if (payload.reward) {
         setLatestReward(payload.reward);
-        publishWeeklyXp(payload.reward.weeklyXp);
+        publishEngagementNav({
+          weeklyXp: payload.reward.weeklyXp,
+          currentStreak: payload.reward.currentStreak,
+        });
       }
       setDraftMessage("");
       setDraftCapturedViaVoice(false);
@@ -355,7 +358,10 @@ export function SimulatorWorkspace({
       setSessionReport(payload.report);
       if (payload.reward) {
         setLatestReward(payload.reward);
-        publishWeeklyXp(payload.reward.weeklyXp);
+        publishEngagementNav({
+          weeklyXp: payload.reward.weeklyXp,
+          currentStreak: payload.reward.currentStreak,
+        });
       }
       router.refresh();
     } catch (err) {

@@ -26,7 +26,7 @@ import { WorkChunksPanel } from "@/components/pedagogy/work-chunks-panel";
 import { RewardToast } from "@/components/pedagogy/reward-toast";
 import { Button } from "@/components/ui/button";
 import { AiWaitStatus } from "@/components/ui/ai-wait-status";
-import { publishWeeklyXp } from "@/lib/engagement/xp-events";
+import { publishEngagementNav } from "@/lib/engagement/xp-events";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { SecretSafetyNotice } from "@/components/security/secret-safety-notice";
@@ -146,7 +146,10 @@ export function AsyncWorkspace({
       setLatestReward(payload.reward ?? null);
       setFallbackNotice(payload.fallbackNotice ?? null);
       if (payload.reward) {
-        publishWeeklyXp(payload.reward.weeklyXp);
+        publishEngagementNav({
+          weeklyXp: payload.reward.weeklyXp,
+          currentStreak: payload.reward.currentStreak,
+        });
       }
       router.refresh();
     } catch (err) {
